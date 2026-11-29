@@ -313,11 +313,31 @@ export function isFinished(job: Pick<Job, 'status'>): boolean {
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
+/** Web origins of the CloudTAK iOS and Android apps: the same for every server. */
+export const APP_ORIGINS = ['capacitor://localhost', 'https://localhost'];
+
+/**
+ * What to send as X-CloudTAK-Instance: from a phone app, the origin of the
+ * CloudTAK server signed in to. In a browser the Origin header already says,
+ * so nothing is sent.
+ */
+export function appInstanceOrigin(pageOrigin: string, serverUrl: string | null | undefined): string | undefined {
+    if (!APP_ORIGINS.includes(pageOrigin) || !serverUrl) return undefined;
+    try {
+        const url = new URL(serverUrl);
+        return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 export interface WisarClientOptions {
     /** e.g. https://wisar.clpdevtak.com (with or without /api/v1). */
     baseUrl: string;
     /** CloudTAK session token; std.ts getRuntimeToken. */
     getToken: () => Promise<string | undefined | null> | string | undefined | null;
+    /** Phone apps: see appInstanceOrigin. Needs a WiSAR that allows the header. */
+    getInstance?: () => Promise<string | undefined> | string | undefined;
     fetch?: FetchFn;
     /** Per request. Default 30 s. */
     timeoutMs?: number;
@@ -374,6 +394,8 @@ export function createWisarClient(opts: WisarClientOptions) {
         const headers = new Headers(init.headers);
         const token = await opts.getToken();
         if (token) headers.set('Authorization', `Bearer ${token}`);
+        const instance = await opts.getInstance?.();
+        if (instance) headers.set('X-CloudTAK-Instance', instance);
         if (init.body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
 
         const timer = new AbortController();
