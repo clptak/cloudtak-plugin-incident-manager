@@ -102,6 +102,7 @@
 
 <script setup lang='ts'>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { getActivePinia } from 'pinia';
 import {
     IconChevronRight,
     IconFileText,
@@ -155,9 +156,13 @@ const logTemplatesHint = ref('');
 const openLog = ref<MissionTemplateLogItem | null>(null);
 let logLoadSeq = 0;
 
+// CloudTAK 14.6 moved navigation state from the map store to a `navigation`
+// store. Read the raw Pinia state so older and newer cores both build.
 const navActive = computed(() => {
     try {
-        return Boolean(mapStore.navigation?.active);
+        const nav = (mapStore.$state as { navigation?: { active?: boolean } }).navigation
+            ?? getActivePinia()?.state.value.navigation as { active?: boolean } | undefined;
+        return Boolean(nav?.active);
     } catch {
         return false;
     }
