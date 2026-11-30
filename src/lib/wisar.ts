@@ -313,11 +313,14 @@ export function isFinished(job: Pick<Job, 'status'>): boolean {
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
-/** Web origins of the CloudTAK iOS and Android apps: the same for every server. */
-export const APP_ORIGINS = ['capacitor://localhost', 'https://localhost'];
+/** Web origins of the CloudTAK iOS, Android and desktop apps: the same for every server. */
+export const APP_ORIGINS = [
+    'capacitor://localhost', 'https://localhost',
+    'tauri://localhost', 'http://tauri.localhost',
+];
 
 /**
- * What to send as X-CloudTAK-Instance: from a phone app, the origin of the
+ * What to send as X-CloudTAK-Instance: from a phone or desktop app, the origin of the
  * CloudTAK server signed in to. In a browser the Origin header already says,
  * so nothing is sent.
  */
