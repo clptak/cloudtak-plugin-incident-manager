@@ -82,7 +82,6 @@ jobs:
             Do not edit files, commit, push, open pull requests, change labels,
             assign, or close anything. If the issue is too vague to analyse,
             post a short comment asking for the missing details.
-          show_full_output: true
           claude_args: |
             --permission-mode acceptEdits
             --max-turns 30
