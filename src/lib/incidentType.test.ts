@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import {
     incidentStemFromName,
     isSameIncidentFamily,
-    isSearchIncidentType,
     parentIncidentCandidateNames,
     parseIncidentTypeFromKeywords,
     parseIncidentTypeFromRecord,
@@ -24,14 +23,6 @@ test('parseIncidentTypeFromRecord checks keywords and meta.keywords', () => {
     assert.equal(parseIncidentTypeFromRecord({ keywords: ['noop'], meta: { keywords: ['incidentType:other'] } }), 'other');
     assert.equal(parseIncidentTypeFromRecord(null), '');
     assert.equal(parseIncidentTypeFromRecord({}), '');
-});
-
-test('isSearchIncidentType is strict', () => {
-    assert.equal(isSearchIncidentType('search'), true);
-    assert.equal(isSearchIncidentType('Search'), false);
-    assert.equal(isSearchIncidentType('rescue'), false);
-    assert.equal(isSearchIncidentType(''), false);
-    assert.equal(isSearchIncidentType(undefined), false);
 });
 
 test('incident stem treats OP DataSyncs as the same incident', () => {

@@ -105,7 +105,7 @@ docker compose up -d
 
 ### Shared Settings (one set of settings for your whole team)
 
-Incident Manager has settings such as your agency name, subject types, aiding agencies, roster, default channels, CAD time offset and event symbols. Without Shared Settings, each of these is saved only in the browser where it was typed, so every person on every computer enters them again. Shared Settings saves them in one DataSync on your TAK Server, and everyone who can see that DataSync gets the same settings on any computer or phone.
+Incident Manager has settings such as your agency name, incident types, subject types, aiding agencies, roster, default channels, CAD time offset and event symbols. Without Shared Settings, each of these is saved only in the browser where it was typed, so every person on every computer enters them again. Shared Settings saves them in one DataSync on your TAK Server, and everyone who can see that DataSync gets the same settings on any computer or phone.
 
 **Set it up once (one person):**
 
@@ -115,7 +115,7 @@ Incident Manager has settings such as your agency name, subject types, aiding ag
 
 A DataSync named like *Example County SAR - Incident Manager Settings* is created. Nobody else has to do anything: the next time a team member opens Incident Manager, it finds that DataSync on their channels and uses it. The Shared Settings card shows which DataSync the settings come from.
 
-**Who can change them:** the person who created it is the **Owner** (green badge), and changes they make in Settings are saved for everyone. Everyone else is **Read-only** (grey badge) and sees the settings with the boxes greyed out.
+**Who can change them:** the person who created it is the **Owner** (green badge), and changes they make in Settings are saved for everyone. Everyone else is **Read-only** (grey badge) and sees the settings with the boxes greyed out. An owner using a different computer, or someone made an owner in TAK, subscribes to the settings DataSync once in CloudTAK's **Data Syncs** and clicks **Refresh** in the Shared Settings card to get the Owner badge.
 
 **Good to know:**
 
@@ -125,6 +125,20 @@ A DataSync named like *Example County SAR - Incident Manager Settings* is create
 - To stop sharing, delete the DataSync in TAK. Everyone goes back to the settings saved in their own browser.
 - When shared, the settings win over `config.local.ts` (below). A setting the shared DataSync does not have still falls back to `config.local.ts`.
 - For troubleshooting: Incident Manager finds the DataSync by the keyword `im-settings`, not by its name, so renaming it is fine. On TAK Server 5.9+ each setting is stored as a Mission Property; older servers get an `incident-manager-settings.json` file on the DataSync.
+
+### Incident types
+
+The buttons under **Incident Type** on Create Mission come from Settings → **Incident Types**. Out of the box they are Search, Rescue, Recovery, Evidence, Wildland Fire, Disaster and Other. An agency can rename them, drag them into any order, remove them, or add its own (for example *Warrant Service* or *Barricade*), then click **Save**. With [Shared Settings](#shared-settings-one-set-of-settings-for-your-whole-team), the list is the same for the whole team.
+
+Each type has three switches for what an incident of that type gets:
+
+| Switch | What it turns on |
+|---|---|
+| **Search tools** | The search screens: Search Urgency, Search Scenarios, Lost Person Behavior, Motion Model Tools, Search Area, Segmentation, Initial Consensus, CASIE and Clues |
+| **Subject profile** | The Subject Profile field on Create Mission |
+| **ICS 207 / 209** | Adds the ICS 207 (organization chart) and ICS 209 (status summary) to the IAP |
+
+Each type also has a short saved name shown as *Saved as `warrant-service`*. It is written on every incident created with that type and never changes, so renaming a type is safe. Incidents created with a type that was later removed keep working: built-in types keep their original behavior, and other types simply get none of the extras.
 
 ### Deployment settings (`config.local.ts`)
 

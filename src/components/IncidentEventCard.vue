@@ -216,6 +216,7 @@ import {
 } from '../lib/coreEvents.ts';
 import { parseCoordinates } from '../lib/coords.ts';
 import { listMissionMarkers, type MissionMarker } from '../lib/missionCots.ts';
+import { incidentTypeFor } from '../composables/usePluginSettings.ts';
 
 const props = defineProps<{
     /** Collapsed to a one-line header until opened (Initial Information). */
@@ -269,9 +270,9 @@ async function loadMarkers(): Promise<void> {
     }
 }
 
-/** "wildland-fire" -> "Wildland Fire". */
+/** The type's label from settings, else "wildland-fire" -> "Wildland Fire". */
 function incidentTypeLabel(slug: string): string {
-    return slug.split('-').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+    return incidentTypeFor(slug).label;
 }
 
 async function load(): Promise<void> {

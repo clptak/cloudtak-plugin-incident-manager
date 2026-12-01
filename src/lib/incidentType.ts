@@ -16,10 +16,6 @@ export const SEARCH_ONLY_NAV_KEYS = new Set<string>([
     // parts, and they are gated inside the pane (Paul, 2026-08-30).
 ]);
 
-export function isSearchIncidentType(type: string | undefined | null): boolean {
-    return type === 'search';
-}
-
 export function incidentTypeKeyword(type: string): string {
     return `${INCIDENT_TYPE_KEYWORD_PREFIX}${type}`;
 }

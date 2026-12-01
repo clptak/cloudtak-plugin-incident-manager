@@ -783,6 +783,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { TablerBorder, TablerInlineAlert, TablerInput } from '@tak-ps/vue-tabler';
 import { useIncident } from '../../../composables/useIncident.ts';
+import { incidentTypeFor } from '../../../composables/usePluginSettings.ts';
 import type { OpPeriodRegistryEntry } from '../../../domain/entities.ts';
 import {
     buildIapSections,
@@ -817,7 +818,12 @@ const emit = defineEmits<{ close: [] }>();
 const { activeMission } = useIncident();
 
 const plan = ref<IapPlan | null>(null);
-const ctx = ref<IapContext>({ incidentName: '', incidentNumber: '', category: props.category });
+const ctx = ref<IapContext>({
+    incidentName: '',
+    incidentNumber: '',
+    category: props.category,
+    extendedIcs: incidentTypeFor(props.category).extendedIcs,
+});
 const hasUas = ref(false);
 const loading = ref(false);
 const busy = ref(false);
@@ -893,6 +899,7 @@ async function load(prefer: 'saved' | 'prefill' = 'saved'): Promise<void> {
             incidentName: inputs.incidentName,
             incidentNumber: inputs.incidentNumber,
             category: props.category,
+            extendedIcs: incidentTypeFor(props.category).extendedIcs,
         };
         hasUas.value = inputs.hasUas;
 

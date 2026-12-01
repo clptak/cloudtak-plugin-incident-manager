@@ -22,6 +22,8 @@ export function usesExtendedIcsSet(category: IncidentCategory): boolean {
 
 export interface IapPlanInput {
     category: IncidentCategory;
+    /** The incident type's ICS 207/209 switch (#53); unset uses the category rule. */
+    extendedIcs?: boolean;
     /** Any drone/UAS resource assigned to this operational period. */
     hasUas: boolean;
     /** Medical plan filled in — ICS-206 is only included when it has content. */
@@ -35,9 +37,10 @@ export function iapFormPlan(input: IapPlanInput): IapFormId[] {
     const plan: IapFormId[] = ['ics202', 'ics203', 'ics204', 'ics205'];
     if (input.hasCommsList) plan.push('ics205a');
     if (input.hasMedical) plan.push('ics206');
-    if (usesExtendedIcsSet(input.category)) plan.push('ics207');
+    const extended = input.extendedIcs ?? usesExtendedIcsSet(input.category);
+    if (extended) plan.push('ics207');
     plan.push('ics208');
-    if (usesExtendedIcsSet(input.category)) plan.push('ics209');
+    if (extended) plan.push('ics209');
     if (input.hasUas) plan.push('ics220');
     return plan;
 }

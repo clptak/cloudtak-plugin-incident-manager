@@ -636,12 +636,6 @@ import {
     IconLayout,
     IconChevronDown,
     IconRefresh,
-    IconLifebuoy,
-    IconFlag,
-    IconFingerprint,
-    IconFlame,
-    IconAlertTriangle,
-    IconDots,
 } from '@tabler/icons-vue';
 import {
     TablerBorder,
@@ -656,6 +650,7 @@ import { useMapStore } from '../../../../../src/stores/map.ts';
 import OverlayManager from '../../../../../src/base/overlay.ts';
 import GroupSelect from '../../../../../src/components/CloudTAK/util/GroupSelect.vue';
 import OpenExistingMission from './OpenExistingMission.vue';
+import { INCIDENT_TYPE_ICON_COMPONENTS } from '../../lib/incidentTypeIcons.ts';
 import ChoiceToggle, { type ChoiceToggleOption } from '../ChoiceToggle.vue';
 import { buildMissionName, parseCoordinates } from '../../lib/coords.ts';
 import { localDateString } from '../../lib/localTime.ts';
@@ -688,6 +683,8 @@ const {
     enumOptions: subjectProfileEnumOptions,
     defaultFieldChannels,
     defaultMgmtChannels,
+    incidentTypes,
+    typeDef,
 } = usePluginSettings();
 
 type CreateOpenCard = 'create' | 'open';
@@ -698,15 +695,13 @@ function toggleCard(card: CreateOpenCard): void {
 }
 
 // #34: buttons, and required - without a type the mission was named "mission".
-const INCIDENT_TYPE_OPTIONS: ChoiceToggleOption[] = [
-    { value: 'search', label: 'Search', tone: 'azure', icon: IconSearch },
-    { value: 'rescue', label: 'Rescue', tone: 'azure', icon: IconLifebuoy },
-    { value: 'recovery', label: 'Recovery', tone: 'azure', icon: IconFlag },
-    { value: 'evidence', label: 'Evidence', tone: 'azure', icon: IconFingerprint },
-    { value: 'wildland-fire', label: 'Wildland Fire', tone: 'azure', icon: IconFlame },
-    { value: 'disaster', label: 'Disaster', tone: 'azure', icon: IconAlertTriangle },
-    { value: 'other', label: 'Other', tone: 'azure', icon: IconDots },
-];
+// #53: the agency's list from Settings, else the built-in one.
+const INCIDENT_TYPE_OPTIONS = computed<ChoiceToggleOption[]>(() => incidentTypes.value.map((t) => ({
+    value: t.slug,
+    label: t.label,
+    tone: 'azure',
+    icon: INCIDENT_TYPE_ICON_COMPONENTS[t.icon],
+})))
 
 const subjectProfileOptions = computed(() => subjectProfileEnumOptions(form.subjectProfile));
 
@@ -881,7 +876,7 @@ function formEventInput(missionName: string): FormEventInput {
     return {
         activityNumber: form.activityNumber,
         incidentName: missionName,
-        typeLabel: INCIDENT_TYPE_OPTIONS.find((o) => o.value === form.incidentType)?.label,
+        typeLabel: form.incidentType ? typeDef(form.incidentType).label : undefined,
         lat: coords?.lat ?? Number.NaN,
         lng: coords?.lng ?? Number.NaN,
         ...(started && !Number.isNaN(started.getTime()) ? { started: started.toISOString() } : {}),
@@ -1030,9 +1025,8 @@ watch(expandedCard, (card) => {
     }
 });
 
-const showSubjectProfile = computed(() =>
-    ['search', 'rescue', 'recovery', 'other'].includes(resolvedIncidentType())
-);
+// The type's Subject Profile switch (#53).
+const showSubjectProfile = computed(() => typeDef(resolvedIncidentType()).subjectProfile);
 
 function resolvedIncidentType(): string {
     return form.incidentType || activeMission.value?.incidentType || '';
