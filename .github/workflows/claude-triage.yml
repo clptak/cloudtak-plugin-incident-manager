@@ -80,8 +80,9 @@ jobs:
             Do not edit files, commit, push, open pull requests, change labels,
             assign, or close anything. If the issue is too vague to analyse,
             post a short comment asking for the missing details.
+          show_full_output: true
           claude_args: |
             --permission-mode default
             --max-turns 30
-            --allowedTools "Read,Glob,Grep,Write(/tmp/**),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh label list:*),Bash(gh search issues:*)"
+            --allowedTools "Read,Glob,Grep,Write(//tmp/**),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh label list:*),Bash(gh search issues:*)"
             --disallowedTools "Edit,Bash(git push:*),Bash(gh pr:*),Bash(gh issue edit:*),Bash(gh issue close:*)"
