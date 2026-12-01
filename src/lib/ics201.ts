@@ -8,9 +8,11 @@ import {
     hasPostKeyword,
     MAX_OBJECTIVES,
     parseObjectiveStatusFromKeywords,
+    pickPostObjectiveRows,
     rowHasContent,
     type ObjectiveRow,
 } from './incidentPost.ts';
+import { incidentPostFromSchema, incidentPostSavedAt } from './incidentPostPersistence.ts';
 import {
     normalizeLogKeywords,
     type MissionLogLike,
@@ -792,6 +794,17 @@ function situationFromMissionSchema(schema: MissionSchema): string {
     return assignmentDataFromSchema(schema).text;
 }
 
+/** Newest save time (ms) of the matrix's log entries, or 0. */
+function postLogsSavedAt(logs: MissionLogLike[]): number {
+    let latest = 0;
+    for (const log of logs) {
+        if (!hasPostKeyword(normalizeLogKeywords(log.keywords))) continue;
+        // Each save stamps dtg with the save time; created stays the first save.
+        latest = Math.max(latest, Date.parse(log.dtg || '') || 0, Date.parse(log.created || '') || 0);
+    }
+    return latest;
+}
+
 function loadObjectiveRowsFromLogs(logs: MissionLogLike[]): ObjectiveRow[] {
     const fresh = blankObjectiveRows();
     // blankObjectiveRows seeds a default safety objective; only keep log-backed content.
@@ -948,7 +961,13 @@ export async function loadIcs201FromMission(
     sources.ippText = ipp?.text ?? '';
     if (ipp) form.initialPlanningPoint = ipp.text;
 
-    const objectiveRows = loadObjectiveRowsFromLogs(logs);
+    // The matrix may be saved to the schema, the log, or both (#55).
+    const objectiveRows = pickPostObjectiveRows(
+        loadObjectiveRowsFromLogs(logs),
+        postLogsSavedAt(logs),
+        incidentPostFromSchema(schema),
+        incidentPostSavedAt(schema),
+    );
     const postObjectives = objectivesFromPost(objectiveRows);
     if (objectivesListsHaveContent(
         postObjectives.currentObjectives,

@@ -232,3 +232,21 @@ export function rowHasSavedData(row: ObjectiveRow): boolean {
     }
     return false;
 }
+
+/**
+ * The objective rows other forms should read (#55). The matrix is saved two
+ * ways: "Save to MGMT DataSync" (mission_schema.json) and "Add ... to MGMT
+ * DataSync Log" (log entries). Use whichever has content; when both do, the
+ * one saved last.
+ */
+export function pickPostObjectiveRows(
+    logRows: ObjectiveRow[],
+    logSavedAt: number,
+    schemaRows: ObjectiveRow[],
+    schemaSavedAt: number,
+): ObjectiveRow[] {
+    const logHas = logRows.some(rowHasContent);
+    const schemaHas = schemaRows.some(rowHasContent);
+    if (logHas && schemaHas) return schemaSavedAt > logSavedAt ? schemaRows : logRows;
+    return schemaHas ? schemaRows : logRows;
+}

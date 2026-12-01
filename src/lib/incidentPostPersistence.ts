@@ -53,6 +53,14 @@ export function incidentPostFromSchema(schema: MissionSchema): ObjectiveRow[] {
     return rows;
 }
 
+/** When the matrix was last saved to mission_schema.json (ms), or 0. */
+export function incidentPostSavedAt(schema: MissionSchema): number {
+    const post = (schema.incident_response as Record<string, unknown>).incident_post;
+    if (!post || typeof post !== 'object' || Array.isArray(post)) return 0;
+    const updated = (post as Record<string, unknown>).updated;
+    return typeof updated === 'string' ? Date.parse(updated) || 0 : 0;
+}
+
 export function applyIncidentPostToSchema(schema: MissionSchema, rows: ObjectiveRow[]): void {
     const ir = schema.incident_response as Record<string, unknown>;
     const post = (ir.incident_post && typeof ir.incident_post === 'object' && !Array.isArray(ir.incident_post))
