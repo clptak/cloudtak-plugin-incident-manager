@@ -11,6 +11,111 @@
             Edit a field only to override the deployment value.
         </p>
 
+        <!-- ══ Shared settings DataSync (#53) ══ -->
+        <TablerBorder
+            class='cloudtak-accent text-white mb-3'
+            :fill-height='false'
+            :shadow='false'
+            gap='sm'
+        >
+            <template #label>
+                <div class='d-flex align-items-center w-100'>
+                    <p class='text-uppercase text-white-50 small mb-0'>
+                        Shared Settings
+                    </p>
+                    <span
+                        v-if='shared'
+                        class='badge ms-2'
+                        :class='sharedEditable ? "bg-success-lt text-success" : "bg-secondary-lt"'
+                    >{{ sharedEditable ? 'Owner' : 'Read-only' }}</span>
+                    <span
+                        v-if='sharedBusy'
+                        class='spinner-border spinner-border-sm ms-auto text-white-50'
+                    />
+                </div>
+            </template>
+
+            <template v-if='shared'>
+                <p class='small mb-2'>
+                    Agency settings below come from the <strong>{{ shared.name }}</strong> DataSync
+                    and apply to everyone on its channels.
+                    <template v-if='sharedEditable'>
+                        Your changes are saved there for everyone.
+                    </template>
+                    <template v-else>
+                        Only its owners can change them.
+                    </template>
+                </p>
+                <div class='d-flex flex-wrap align-items-center gap-2'>
+                    <select
+                        v-if='sharedFound.length > 1'
+                        class='form-select form-select-sm w-auto'
+                        :value='shared.guid'
+                        :disabled='sharedBusy'
+                        aria-label='Settings DataSync'
+                        @change='onPickShared(($event.target as HTMLSelectElement).value)'
+                    >
+                        <option
+                            v-for='d in sharedFound'
+                            :key='d.guid'
+                            :value='d.guid'
+                        >
+                            {{ d.name }}
+                        </option>
+                    </select>
+                    <button
+                        type='button'
+                        class='btn btn-outline-secondary btn-sm'
+                        :disabled='sharedBusy'
+                        @click='refreshShared()'
+                    >
+                        Refresh
+                    </button>
+                    <span
+                        v-if='shared.syncedAt'
+                        class='text-muted small'
+                    >Updated {{ new Date(shared.syncedAt).toLocaleString() }}</span>
+                </div>
+            </template>
+            <template v-else>
+                <p class='small mb-2'>
+                    These settings are saved in this browser only. Share them with your agency
+                    by creating a settings DataSync: everyone on the channels you pick gets the
+                    same settings, and only you (its owner) can change them.
+                </p>
+                <label class='form-label'>Share on channels</label>
+                <div
+                    v-if='!userChannels'
+                    class='text-muted small'
+                >
+                    <span class='spinner-border spinner-border-sm me-1' />
+                    Loading channels…
+                </div>
+                <GroupSelect
+                    v-else
+                    v-model='sharedGroups'
+                    :active='true'
+                    direction='IN'
+                />
+                <div class='mt-2'>
+                    <button
+                        type='button'
+                        class='btn btn-primary btn-sm'
+                        :disabled='sharedBusy || !sharedGroups.length'
+                        @click='onCreateShared'
+                    >
+                        {{ sharedBusy ? 'Working…' : 'Create shared settings' }}
+                    </button>
+                </div>
+            </template>
+            <p
+                v-if='sharedError'
+                class='small text-danger mt-2 mb-0'
+            >
+                {{ sharedError }}
+            </p>
+        </TablerBorder>
+
         <!-- ══ Case File Folder ══ -->
         <div
             v-if='expandedCard !== "folder"'
@@ -107,250 +212,628 @@
             </p>
         </TablerBorder>
 
-        <!-- ══ Default Channels ══ -->
-        <div
-            v-if='expandedCard !== "default-channels"'
-            class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
-            role='button'
-            tabindex='0'
-            :aria-expanded='false'
-            @click='toggleCard("default-channels")'
-            @keydown.enter.prevent='toggleCard("default-channels")'
-            @keydown.space.prevent='toggleCard("default-channels")'
+        <!-- Agency settings: locked for read-only users of a shared settings DataSync. -->
+        <fieldset
+            class='border-0 p-0 m-0'
+            style='min-width: 0'
+            :disabled='settingsLocked'
         >
-            <p class='text-uppercase text-white-50 small mb-0'>
-                Default Channels
-            </p>
-            <span
-                v-if='defaultChannelsSubtitle'
-                class='text-muted small ms-2 text-truncate'
-            >{{ defaultChannelsSubtitle }}</span>
-            <IconChevronDown
-                class='ms-auto transition-transform text-white-50 rotate-180'
-                :size='20'
-                stroke='1.5'
-            />
-        </div>
-        <TablerBorder
-            v-else
-            class='cloudtak-accent text-white mb-3'
-            :fill-height='false'
-            :shadow='false'
-            gap='sm'
-        >
-            <template #label>
-                <div
-                    class='d-flex align-items-center w-100 cursor-pointer user-select-none'
-                    role='button'
-                    tabindex='0'
-                    :aria-expanded='true'
-                    @click='toggleCard("default-channels")'
-                    @keydown.enter.prevent='toggleCard("default-channels")'
-                    @keydown.space.prevent='toggleCard("default-channels")'
-                >
-                    <p class='text-uppercase text-white-50 small mb-0'>
-                        Default Channels
-                    </p>
-                    <IconChevronDown
-                        class='ms-auto transition-transform text-white-50'
-                        :size='20'
-                        stroke='1.5'
-                    />
-                </div>
-            </template>
-
-            <p class='text-muted small mb-3'>
-                Pre-selected on Create Mission. You can still add or remove channels for each incident.
-                The incident event from a pasted CAD call goes to the Management Channels.
-            </p>
+            <!-- ══ Default Channels ══ -->
             <div
-                v-if='!userChannels'
-                class='text-muted small'
+                v-if='expandedCard !== "default-channels"'
+                class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
+                role='button'
+                tabindex='0'
+                :aria-expanded='false'
+                @click='toggleCard("default-channels")'
+                @keydown.enter.prevent='toggleCard("default-channels")'
+                @keydown.space.prevent='toggleCard("default-channels")'
             >
-                <span class='spinner-border spinner-border-sm me-1' />
-                Loading channels…
+                <p class='text-uppercase text-white-50 small mb-0'>
+                    Default Channels
+                </p>
+                <span
+                    v-if='defaultChannelsSubtitle'
+                    class='text-muted small ms-2 text-truncate'
+                >{{ defaultChannelsSubtitle }}</span>
+                <IconChevronDown
+                    class='ms-auto transition-transform text-white-50 rotate-180'
+                    :size='20'
+                    stroke='1.5'
+                />
             </div>
-            <template v-else>
-                <label class='form-label'>Field Channels</label>
-                <GroupSelect
-                    :key='`field-${channelPickerKey}`'
-                    :model-value='pickableFieldChannels'
-                    :active='true'
-                    direction='IN'
-                    @update:model-value='setDefaultFieldChannels'
-                />
-                <label class='form-label mt-2'>Management Channels</label>
-                <GroupSelect
-                    :key='`mgmt-${channelPickerKey}`'
-                    :model-value='pickableMgmtChannels'
-                    :active='true'
-                    direction='IN'
-                    @update:model-value='setDefaultMgmtChannels'
-                />
-            </template>
-            <div
-                v-if='deploymentHasChannels'
-                class='mt-2'
+            <TablerBorder
+                v-else
+                class='cloudtak-accent text-white mb-3'
+                :fill-height='false'
+                :shadow='false'
+                gap='sm'
             >
+                <template #label>
+                    <div
+                        class='d-flex align-items-center w-100 cursor-pointer user-select-none'
+                        role='button'
+                        tabindex='0'
+                        :aria-expanded='true'
+                        @click='toggleCard("default-channels")'
+                        @keydown.enter.prevent='toggleCard("default-channels")'
+                        @keydown.space.prevent='toggleCard("default-channels")'
+                    >
+                        <p class='text-uppercase text-white-50 small mb-0'>
+                            Default Channels
+                        </p>
+                        <IconChevronDown
+                            class='ms-auto transition-transform text-white-50'
+                            :size='20'
+                            stroke='1.5'
+                        />
+                    </div>
+                </template>
+
+                <p class='text-muted small mb-3'>
+                    Pre-selected on Create Mission. You can still add or remove channels for each incident.
+                    The incident event from a pasted CAD call goes to the Management Channels.
+                </p>
+                <div
+                    v-if='!userChannels'
+                    class='text-muted small'
+                >
+                    <span class='spinner-border spinner-border-sm me-1' />
+                    Loading channels…
+                </div>
+                <template v-else>
+                    <label class='form-label'>Field Channels</label>
+                    <GroupSelect
+                        :key='`field-${channelPickerKey}`'
+                        :model-value='pickableFieldChannels'
+                        :active='true'
+                        direction='IN'
+                        @update:model-value='setDefaultFieldChannels'
+                    />
+                    <label class='form-label mt-2'>Management Channels</label>
+                    <GroupSelect
+                        :key='`mgmt-${channelPickerKey}`'
+                        :model-value='pickableMgmtChannels'
+                        :active='true'
+                        direction='IN'
+                        @update:model-value='setDefaultMgmtChannels'
+                    />
+                </template>
+                <div
+                    v-if='deploymentHasChannels'
+                    class='mt-2'
+                >
+                    <button
+                        type='button'
+                        class='btn btn-outline-secondary btn-sm'
+                        @click='onResetDefaultChannels'
+                    >
+                        Reset to deployment
+                    </button>
+                </div>
+            </TablerBorder>
+
+            <!-- ══ Your Agency ══ -->
+            <div
+                v-if='expandedCard !== "your-agency"'
+                class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
+                role='button'
+                tabindex='0'
+                :aria-expanded='false'
+                @click='toggleCard("your-agency")'
+                @keydown.enter.prevent='toggleCard("your-agency")'
+                @keydown.space.prevent='toggleCard("your-agency")'
+            >
+                <p class='text-uppercase text-white-50 small mb-0'>
+                    Your Agency
+                </p>
+                <IconChevronDown
+                    class='ms-auto transition-transform text-white-50 rotate-180'
+                    :size='20'
+                    stroke='1.5'
+                />
+            </div>
+            <TablerBorder
+                v-else
+                class='cloudtak-accent text-white mb-3'
+                :fill-height='false'
+                :shadow='false'
+                gap='sm'
+            >
+                <template #label>
+                    <div
+                        class='d-flex align-items-center w-100 cursor-pointer user-select-none'
+                        role='button'
+                        tabindex='0'
+                        :aria-expanded='true'
+                        @click='toggleCard("your-agency")'
+                        @keydown.enter.prevent='toggleCard("your-agency")'
+                        @keydown.space.prevent='toggleCard("your-agency")'
+                    >
+                        <p class='text-uppercase text-white-50 small mb-0'>
+                            Your Agency
+                        </p>
+                        <IconChevronDown
+                            class='ms-auto transition-transform text-white-50'
+                            :size='20'
+                            stroke='1.5'
+                        />
+                    </div>
+                </template>
+
+                <p class='text-muted small mb-3'>
+                    Used as the default for Resources → Default Agency when the mission
+                    has not saved an override. {{ scopeNote }}
+                </p>
+                <TablerInput
+                    v-model='draftYourAgency'
+                    label='Your Agency'
+                    placeholder='e.g. County Sheriff Search and Rescue'
+                    autocomplete='organization'
+                />
                 <button
                     type='button'
-                    class='btn btn-outline-secondary btn-sm'
-                    @click='onResetDefaultChannels'
+                    class='btn btn-primary mt-3'
+                    :disabled='!yourAgencyDirty'
+                    @click='saveYourAgency'
                 >
-                    Reset to deployment
+                    Save
                 </button>
-            </div>
-        </TablerBorder>
+            </TablerBorder>
 
-        <!-- ══ Your Agency ══ -->
-        <div
-            v-if='expandedCard !== "your-agency"'
-            class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
-            role='button'
-            tabindex='0'
-            :aria-expanded='false'
-            @click='toggleCard("your-agency")'
-            @keydown.enter.prevent='toggleCard("your-agency")'
-            @keydown.space.prevent='toggleCard("your-agency")'
-        >
-            <p class='text-uppercase text-white-50 small mb-0'>
-                Your Agency
-            </p>
-            <IconChevronDown
-                class='ms-auto transition-transform text-white-50 rotate-180'
-                :size='20'
-                stroke='1.5'
-            />
-        </div>
-        <TablerBorder
-            v-else
-            class='cloudtak-accent text-white mb-3'
-            :fill-height='false'
-            :shadow='false'
-            gap='sm'
-        >
-            <template #label>
-                <div
-                    class='d-flex align-items-center w-100 cursor-pointer user-select-none'
-                    role='button'
-                    tabindex='0'
-                    :aria-expanded='true'
-                    @click='toggleCard("your-agency")'
-                    @keydown.enter.prevent='toggleCard("your-agency")'
-                    @keydown.space.prevent='toggleCard("your-agency")'
-                >
-                    <p class='text-uppercase text-white-50 small mb-0'>
-                        Your Agency
-                    </p>
-                    <IconChevronDown
-                        class='ms-auto transition-transform text-white-50'
-                        :size='20'
-                        stroke='1.5'
-                    />
-                </div>
-            </template>
-
-            <p class='text-muted small mb-3'>
-                Used as the default for Resources → Default Agency when the mission
-                has not saved an override. Applies in this browser only.
-            </p>
-            <TablerInput
-                v-model='draftYourAgency'
-                label='Your Agency'
-                placeholder='e.g. County Sheriff Search and Rescue'
-                autocomplete='organization'
-            />
-            <button
-                type='button'
-                class='btn btn-primary mt-3'
-                :disabled='!yourAgencyDirty'
-                @click='saveYourAgency'
+            <!-- ══ Aiding Agencies ══ -->
+            <div
+                v-if='expandedCard !== "aiding-agencies"'
+                class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
+                role='button'
+                tabindex='0'
+                :aria-expanded='false'
+                @click='toggleCard("aiding-agencies")'
+                @keydown.enter.prevent='toggleCard("aiding-agencies")'
+                @keydown.space.prevent='toggleCard("aiding-agencies")'
             >
-                Save
-            </button>
-        </TablerBorder>
-
-        <!-- ══ Aiding Agencies ══ -->
-        <div
-            v-if='expandedCard !== "aiding-agencies"'
-            class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
-            role='button'
-            tabindex='0'
-            :aria-expanded='false'
-            @click='toggleCard("aiding-agencies")'
-            @keydown.enter.prevent='toggleCard("aiding-agencies")'
-            @keydown.space.prevent='toggleCard("aiding-agencies")'
-        >
-            <p class='text-uppercase text-white-50 small mb-0'>
-                Aiding Agencies
-            </p>
-            <IconChevronDown
-                class='ms-auto transition-transform text-white-50 rotate-180'
-                :size='20'
-                stroke='1.5'
-            />
-        </div>
-        <TablerBorder
-            v-else
-            class='cloudtak-accent text-white mb-3'
-            :fill-height='false'
-            :shadow='false'
-            gap='sm'
-        >
-            <template #label>
-                <div
-                    class='d-flex align-items-center w-100 cursor-pointer user-select-none'
-                    role='button'
-                    tabindex='0'
-                    :aria-expanded='true'
-                    @click='toggleCard("aiding-agencies")'
-                    @keydown.enter.prevent='toggleCard("aiding-agencies")'
-                    @keydown.space.prevent='toggleCard("aiding-agencies")'
-                >
-                    <p class='text-uppercase text-white-50 small mb-0'>
-                        Aiding Agencies
-                    </p>
-                    <IconChevronDown
-                        class='ms-auto transition-transform text-white-50'
-                        :size='20'
-                        stroke='1.5'
-                    />
-                </div>
-            </template>
-
-            <p class='text-muted small mb-3'>
-                Agencies listed on Resources when creating a resource assignment.
-                Only an agency chosen on a resource is stored on the mission.
-            </p>
-            <TablerToggle
-                :model-value='useD4hAidingAgencies'
-                label='D4H'
-                description='On: use D4H External Resources. Off: maintain your own list.'
-                @update:model-value='onD4hToggle'
-            />
-
-            <template v-if='useD4hAidingAgencies'>
-                <p class='text-muted small mt-3 mb-0'>
-                    Resources Agency dropdown uses D4H External Resources
-                    ({{ d4hAgencyCount }} agenc{{ d4hAgencyCount === 1 ? 'y' : 'ies' }}).
+                <p class='text-uppercase text-white-50 small mb-0'>
+                    Aiding Agencies
                 </p>
-            </template>
-            <template v-else>
-                <NumberedTextList
-                    v-model='draftAidingAgencies'
-                    class='mt-3'
-                    :max='MAX_AIDING_AGENCIES'
-                    item-label='Agency'
-                    max-hint='Maximum of 80 agencies.'
+                <IconChevronDown
+                    class='ms-auto transition-transform text-white-50 rotate-180'
+                    :size='20'
+                    stroke='1.5'
                 />
+            </div>
+            <TablerBorder
+                v-else
+                class='cloudtak-accent text-white mb-3'
+                :fill-height='false'
+                :shadow='false'
+                gap='sm'
+            >
+                <template #label>
+                    <div
+                        class='d-flex align-items-center w-100 cursor-pointer user-select-none'
+                        role='button'
+                        tabindex='0'
+                        :aria-expanded='true'
+                        @click='toggleCard("aiding-agencies")'
+                        @keydown.enter.prevent='toggleCard("aiding-agencies")'
+                        @keydown.space.prevent='toggleCard("aiding-agencies")'
+                    >
+                        <p class='text-uppercase text-white-50 small mb-0'>
+                            Aiding Agencies
+                        </p>
+                        <IconChevronDown
+                            class='ms-auto transition-transform text-white-50'
+                            :size='20'
+                            stroke='1.5'
+                        />
+                    </div>
+                </template>
+
+                <p class='text-muted small mb-3'>
+                    Agencies listed on Resources when creating a resource assignment.
+                    Only an agency chosen on a resource is stored on the mission.
+                </p>
+                <TablerToggle
+                    :model-value='useD4hAidingAgencies'
+                    label='D4H'
+                    description='On: use D4H External Resources. Off: maintain your own list.'
+                    @update:model-value='onD4hToggle'
+                />
+
+                <template v-if='useD4hAidingAgencies'>
+                    <p class='text-muted small mt-3 mb-0'>
+                        Resources Agency dropdown uses D4H External Resources
+                        ({{ d4hAgencyCount }} agenc{{ d4hAgencyCount === 1 ? 'y' : 'ies' }}).
+                    </p>
+                </template>
+                <template v-else>
+                    <NumberedTextList
+                        v-model='draftAidingAgencies'
+                        class='mt-3'
+                        :max='MAX_AIDING_AGENCIES'
+                        item-label='Agency'
+                        max-hint='Maximum of 80 agencies.'
+                    />
+                    <div class='d-flex flex-wrap gap-2 mt-3'>
+                        <button
+                            type='button'
+                            class='btn btn-primary'
+                            :disabled='!aidingAgenciesDirty'
+                            @click='saveAidingAgencies'
+                        >
+                            Save
+                        </button>
+                    </div>
+
+                    <hr class='my-3'>
+
+                    <p class='small text-uppercase text-white-50 mb-2'>
+                        Upload list
+                    </p>
+                    <p class='text-muted small mb-2'>
+                        JSON array, <code>{ "agencies": [...] }</code>, or CSV / one name per line.
+                    </p>
+                    <input
+                        ref='agencyFileInput'
+                        type='file'
+                        class='d-none'
+                        accept='.json,.csv,.txt,application/json,text/csv,text/plain'
+                        @change='onAgencyFileChange'
+                    >
+                    <div class='d-flex flex-wrap gap-2'>
+                        <button
+                            type='button'
+                            class='btn btn-outline-secondary'
+                            @click='pickAgencyFile'
+                        >
+                            Choose file…
+                        </button>
+                        <button
+                            type='button'
+                            class='btn btn-outline-primary'
+                            :disabled='!pendingAidingAgencies.length'
+                            @click='mergeUploadedAgencies'
+                        >
+                            Merge
+                        </button>
+                        <button
+                            type='button'
+                            class='btn btn-outline-primary'
+                            :disabled='!pendingAidingAgencies.length'
+                            @click='replaceUploadedAgencies'
+                        >
+                            Replace
+                        </button>
+                    </div>
+                    <p
+                        v-if='pendingAidingAgencies.length'
+                        class='form-text mb-0 mt-2'
+                    >
+                        Parsed {{ pendingAidingAgencies.length }} agenc{{ pendingAidingAgencies.length === 1 ? 'y' : 'ies' }}
+                        from {{ pendingAgencyFileName }}.
+                    </p>
+                    <TablerInlineAlert
+                        v-if='agencyUploadError'
+                        class='mt-3'
+                        severity='danger'
+                        title='Upload error'
+                        :description='agencyUploadError'
+                    />
+                </template>
+            </TablerBorder>
+
+            <!-- ══ Personnel ══ -->
+            <div
+                v-if='expandedCard !== "personnel"'
+                class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
+                role='button'
+                tabindex='0'
+                :aria-expanded='false'
+                @click='toggleCard("personnel")'
+                @keydown.enter.prevent='toggleCard("personnel")'
+                @keydown.space.prevent='toggleCard("personnel")'
+            >
+                <p class='text-uppercase text-white-50 small mb-0'>
+                    Personnel
+                </p>
+                <span class='text-muted small ms-2 text-truncate'>{{ personnelSubtitle }}</span>
+                <IconChevronDown
+                    class='ms-auto transition-transform text-white-50 rotate-180'
+                    :size='20'
+                    stroke='1.5'
+                />
+            </div>
+            <TablerBorder
+                v-else
+                class='cloudtak-accent text-white mb-3'
+                :fill-height='false'
+                :shadow='false'
+                gap='sm'
+            >
+                <template #label>
+                    <div
+                        class='d-flex align-items-center w-100 cursor-pointer user-select-none'
+                        role='button'
+                        tabindex='0'
+                        :aria-expanded='true'
+                        @click='toggleCard("personnel")'
+                        @keydown.enter.prevent='toggleCard("personnel")'
+                        @keydown.space.prevent='toggleCard("personnel")'
+                    >
+                        <p class='text-uppercase text-white-50 small mb-0'>
+                            Personnel
+                        </p>
+                        <IconChevronDown
+                            class='ms-auto transition-transform text-white-50'
+                            :size='20'
+                            stroke='1.5'
+                        />
+                    </div>
+                </template>
+
+                <p class='text-muted small mb-3'>
+                    People listed on Organization and Dashboard.
+                    Only a person assigned to a role or team is stored on the mission.
+                </p>
+                <TablerToggle
+                    :model-value='useD4hPersonnel'
+                    label='D4H'
+                    description='On: use D4H members. Off: upload your own roster.'
+                    @update:model-value='onD4hPersonnelToggle'
+                />
+
+                <template v-if='useD4hPersonnel'>
+                    <p class='text-muted small mt-3 mb-0'>
+                        Organization and Dashboard use D4H members
+                        ({{ d4hMemberCount }} {{ d4hMemberCount === 1 ? 'person' : 'people' }}).
+                    </p>
+                </template>
+                <template v-else>
+                    <p class='text-muted small mt-3 mb-2'>
+                        {{ personnel.length
+                            ? `${personnel.length} ${personnel.length === 1 ? 'person' : 'people'} saved.`
+                            : 'No custom roster yet — upload a file.' }}
+                        Maximum of {{ MAX_PERSONNEL }}.
+                    </p>
+                    <p
+                        v-if='personnelPreview'
+                        class='form-text mb-3'
+                    >
+                        {{ personnelPreview }}
+                    </p>
+                    <p class='small text-uppercase text-white-50 mb-2'>
+                        Upload roster
+                    </p>
+                    <p class='text-muted small mb-2'>
+                        D4H JSON (<code>{ "members": [...] }</code>), a member array,
+                        or CSV with <code>id,name</code> and optional
+                        <code>ref,position,callsign,email</code>.
+                    </p>
+                    <input
+                        ref='personnelFileInput'
+                        type='file'
+                        class='d-none'
+                        accept='.json,.csv,.txt,application/json,text/csv,text/plain'
+                        @change='onPersonnelFileChange'
+                    >
+                    <div class='d-flex flex-wrap gap-2'>
+                        <button
+                            type='button'
+                            class='btn btn-outline-secondary'
+                            @click='pickPersonnelFile'
+                        >
+                            Choose file…
+                        </button>
+                        <button
+                            type='button'
+                            class='btn btn-outline-primary'
+                            :disabled='!pendingPersonnel.length'
+                            @click='mergeUploadedPersonnel'
+                        >
+                            Merge
+                        </button>
+                        <button
+                            type='button'
+                            class='btn btn-outline-primary'
+                            :disabled='!pendingPersonnel.length'
+                            @click='replaceUploadedPersonnel'
+                        >
+                            Replace
+                        </button>
+                        <button
+                            type='button'
+                            class='btn btn-outline-danger'
+                            :disabled='!personnel.length'
+                            @click='clearPersonnel'
+                        >
+                            Clear
+                        </button>
+                    </div>
+                    <p
+                        v-if='pendingPersonnel.length'
+                        class='form-text mb-0 mt-2'
+                    >
+                        Parsed {{ pendingPersonnel.length }}
+                        {{ pendingPersonnel.length === 1 ? 'person' : 'people' }}
+                        from {{ pendingPersonnelFileName }}.
+                        <span v-if='pendingPersonnelPreview'> {{ pendingPersonnelPreview }}</span>
+                    </p>
+                    <TablerInlineAlert
+                        v-if='personnelUploadError'
+                        class='mt-3'
+                        severity='danger'
+                        title='Upload error'
+                        :description='personnelUploadError'
+                    />
+                </template>
+            </TablerBorder>
+
+            <!-- ══ Search OP Template ══ -->
+            <div
+                v-if='expandedCard !== "search-op-template"'
+                class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
+                role='button'
+                tabindex='0'
+                :aria-expanded='false'
+                @click='toggleCard("search-op-template")'
+                @keydown.enter.prevent='toggleCard("search-op-template")'
+                @keydown.space.prevent='toggleCard("search-op-template")'
+            >
+                <p class='text-uppercase text-white-50 small mb-0'>
+                    Search OP Template
+                </p>
+                <span
+                    v-if='searchOpTemplateSubtitle'
+                    class='text-muted small ms-2 text-truncate'
+                >{{ searchOpTemplateSubtitle }}</span>
+                <IconChevronDown
+                    class='ms-auto transition-transform text-white-50 rotate-180'
+                    :size='20'
+                    stroke='1.5'
+                />
+            </div>
+            <TablerBorder
+                v-else
+                class='cloudtak-accent text-white mb-3'
+                :fill-height='false'
+                :shadow='false'
+                gap='sm'
+            >
+                <template #label>
+                    <div
+                        class='d-flex align-items-center w-100 cursor-pointer user-select-none'
+                        role='button'
+                        tabindex='0'
+                        :aria-expanded='true'
+                        @click='toggleCard("search-op-template")'
+                        @keydown.enter.prevent='toggleCard("search-op-template")'
+                        @keydown.space.prevent='toggleCard("search-op-template")'
+                    >
+                        <p class='text-uppercase text-white-50 small mb-0'>
+                            Search OP Template
+                        </p>
+                        <IconChevronDown
+                            class='ms-auto transition-transform text-white-50'
+                            :size='20'
+                            stroke='1.5'
+                        />
+                    </div>
+                </template>
+
+                <p class='text-muted small mb-3'>
+                    Used when opening a DataSync for a search operational period.
+                    Ensure a default template named SAR exists; you can override it here.
+                </p>
+                <TablerInlineAlert
+                    v-if='sarTemplateMissing'
+                    class='mb-3'
+                    severity='warning'
+                    title='SAR template missing'
+                    description='No DataSync template named SAR was found. Create one, or pick another template below. Search operational periods can still be opened.'
+                />
+                <TablerInlineAlert
+                    v-if='templatesError'
+                    class='mb-3'
+                    severity='danger'
+                    title='Could not load templates'
+                    :description='templatesError'
+                />
+                <div
+                    v-if='templatesLoading'
+                    class='text-muted small'
+                >
+                    <span class='spinner-border spinner-border-sm me-1' />
+                    Loading templates…
+                </div>
+                <TablerEnum
+                    v-else-if='searchOpTemplateOptions.length'
+                    v-model='searchOpTemplateLabel'
+                    label='Template'
+                    :options='searchOpTemplateOptions'
+                />
+                <p
+                    v-else
+                    class='text-muted small mb-0'
+                >
+                    No DataSync templates are available.
+                </p>
+            </TablerBorder>
+
+            <!-- ══ Subject Profiles ══ -->
+            <div
+                v-if='expandedCard !== "subject-profiles"'
+                class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
+                role='button'
+                tabindex='0'
+                :aria-expanded='false'
+                @click='toggleCard("subject-profiles")'
+                @keydown.enter.prevent='toggleCard("subject-profiles")'
+                @keydown.space.prevent='toggleCard("subject-profiles")'
+            >
+                <p class='text-uppercase text-white-50 small mb-0'>
+                    Subject Profiles
+                </p>
+                <IconChevronDown
+                    class='ms-auto transition-transform text-white-50 rotate-180'
+                    :size='20'
+                    stroke='1.5'
+                />
+            </div>
+            <TablerBorder
+                v-else
+                class='cloudtak-accent text-white mb-3'
+                :fill-height='false'
+                :shadow='false'
+                gap='sm'
+            >
+                <template #label>
+                    <div
+                        class='d-flex align-items-center w-100 cursor-pointer user-select-none'
+                        role='button'
+                        tabindex='0'
+                        :aria-expanded='true'
+                        @click='toggleCard("subject-profiles")'
+                        @keydown.enter.prevent='toggleCard("subject-profiles")'
+                        @keydown.space.prevent='toggleCard("subject-profiles")'
+                    >
+                        <p class='text-uppercase text-white-50 small mb-0'>
+                            Subject Profiles
+                        </p>
+                        <IconChevronDown
+                            class='ms-auto transition-transform text-white-50'
+                            :size='20'
+                            stroke='1.5'
+                        />
+                    </div>
+                </template>
+
+                <p class='text-muted small mb-3'>
+                    These labels appear in Open Incident and Subject Information.
+                    {{ scopeNote }}
+                </p>
+
+                <NumberedTextList
+                    v-model='draftProfiles'
+                    :max='MAX_SUBJECT_PROFILES'
+                    item-label='Subject Profile'
+                    max-hint='Maximum of 80 subject profiles.'
+                />
+
                 <div class='d-flex flex-wrap gap-2 mt-3'>
                     <button
                         type='button'
                         class='btn btn-primary'
-                        :disabled='!aidingAgenciesDirty'
-                        @click='saveAidingAgencies'
+                        :disabled='!subjectProfilesDirty'
+                        @click='saveSubjectProfiles'
                     >
                         Save
+                    </button>
+                    <button
+                        type='button'
+                        class='btn btn-outline-secondary'
+                        @click='resetSubjectProfilesToDefaults'
+                    >
+                        Reset to defaults
                     </button>
                 </div>
 
@@ -360,629 +843,361 @@
                     Upload list
                 </p>
                 <p class='text-muted small mb-2'>
-                    JSON array, <code>{ "agencies": [...] }</code>, or CSV / one name per line.
+                    JSON array, <code>{ "subjectProfiles": [...] }</code>
+                    (older files may use <code>{ "subjectTypes": [...] }</code>),
+                    or CSV / one profile per line.
                 </p>
                 <input
-                    ref='agencyFileInput'
+                    ref='subjectFileInput'
                     type='file'
                     class='d-none'
                     accept='.json,.csv,.txt,application/json,text/csv,text/plain'
-                    @change='onAgencyFileChange'
+                    @change='onSubjectFileChange'
                 >
                 <div class='d-flex flex-wrap gap-2'>
                     <button
                         type='button'
                         class='btn btn-outline-secondary'
-                        @click='pickAgencyFile'
+                        @click='pickSubjectFile'
                     >
                         Choose file…
                     </button>
                     <button
                         type='button'
                         class='btn btn-outline-primary'
-                        :disabled='!pendingAidingAgencies.length'
-                        @click='mergeUploadedAgencies'
+                        :disabled='!pendingSubjectProfiles.length'
+                        @click='mergeUploadedSubjectProfiles'
                     >
                         Merge
                     </button>
                     <button
                         type='button'
                         class='btn btn-outline-primary'
-                        :disabled='!pendingAidingAgencies.length'
-                        @click='replaceUploadedAgencies'
+                        :disabled='!pendingSubjectProfiles.length'
+                        @click='replaceUploadedSubjectProfiles'
                     >
                         Replace
                     </button>
                 </div>
                 <p
-                    v-if='pendingAidingAgencies.length'
+                    v-if='pendingSubjectProfiles.length'
                     class='form-text mb-0 mt-2'
                 >
-                    Parsed {{ pendingAidingAgencies.length }} agenc{{ pendingAidingAgencies.length === 1 ? 'y' : 'ies' }}
-                    from {{ pendingAgencyFileName }}.
+                    Parsed {{ pendingSubjectProfiles.length }} profile{{ pendingSubjectProfiles.length === 1 ? '' : 's' }}
+                    from {{ pendingSubjectFileName }}.
                 </p>
                 <TablerInlineAlert
-                    v-if='agencyUploadError'
+                    v-if='subjectUploadError'
                     class='mt-3'
                     severity='danger'
                     title='Upload error'
-                    :description='agencyUploadError'
+                    :description='subjectUploadError'
                 />
-            </template>
-        </TablerBorder>
+            </TablerBorder>
 
-        <!-- ══ Personnel ══ -->
-        <div
-            v-if='expandedCard !== "personnel"'
-            class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
-            role='button'
-            tabindex='0'
-            :aria-expanded='false'
-            @click='toggleCard("personnel")'
-            @keydown.enter.prevent='toggleCard("personnel")'
-            @keydown.space.prevent='toggleCard("personnel")'
-        >
-            <p class='text-uppercase text-white-50 small mb-0'>
-                Personnel
-            </p>
-            <span class='text-muted small ms-2 text-truncate'>{{ personnelSubtitle }}</span>
-            <IconChevronDown
-                class='ms-auto transition-transform text-white-50 rotate-180'
-                :size='20'
-                stroke='1.5'
-            />
-        </div>
-        <TablerBorder
-            v-else
-            class='cloudtak-accent text-white mb-3'
-            :fill-height='false'
-            :shadow='false'
-            gap='sm'
-        >
-            <template #label>
-                <div
-                    class='d-flex align-items-center w-100 cursor-pointer user-select-none'
-                    role='button'
-                    tabindex='0'
-                    :aria-expanded='true'
-                    @click='toggleCard("personnel")'
-                    @keydown.enter.prevent='toggleCard("personnel")'
-                    @keydown.space.prevent='toggleCard("personnel")'
-                >
-                    <p class='text-uppercase text-white-50 small mb-0'>
-                        Personnel
-                    </p>
-                    <IconChevronDown
-                        class='ms-auto transition-transform text-white-50'
-                        :size='20'
-                        stroke='1.5'
-                    />
-                </div>
-            </template>
-
-            <p class='text-muted small mb-3'>
-                People listed on Organization and Dashboard.
-                Only a person assigned to a role or team is stored on the mission.
-            </p>
-            <TablerToggle
-                :model-value='useD4hPersonnel'
-                label='D4H'
-                description='On: use D4H members. Off: upload your own roster.'
-                @update:model-value='onD4hPersonnelToggle'
-            />
-
-            <template v-if='useD4hPersonnel'>
-                <p class='text-muted small mt-3 mb-0'>
-                    Organization and Dashboard use D4H members
-                    ({{ d4hMemberCount }} {{ d4hMemberCount === 1 ? 'person' : 'people' }}).
-                </p>
-            </template>
-            <template v-else>
-                <p class='text-muted small mt-3 mb-2'>
-                    {{ personnel.length
-                        ? `${personnel.length} ${personnel.length === 1 ? 'person' : 'people'} in this browser.`
-                        : 'No custom roster yet — upload a file.' }}
-                    Maximum of {{ MAX_PERSONNEL }}.
-                </p>
-                <p
-                    v-if='personnelPreview'
-                    class='form-text mb-3'
-                >
-                    {{ personnelPreview }}
-                </p>
-                <p class='small text-uppercase text-white-50 mb-2'>
-                    Upload roster
-                </p>
-                <p class='text-muted small mb-2'>
-                    D4H JSON (<code>{ "members": [...] }</code>), a member array,
-                    or CSV with <code>id,name</code> and optional
-                    <code>ref,position,callsign,email</code>.
-                </p>
-                <input
-                    ref='personnelFileInput'
-                    type='file'
-                    class='d-none'
-                    accept='.json,.csv,.txt,application/json,text/csv,text/plain'
-                    @change='onPersonnelFileChange'
-                >
-                <div class='d-flex flex-wrap gap-2'>
-                    <button
-                        type='button'
-                        class='btn btn-outline-secondary'
-                        @click='pickPersonnelFile'
-                    >
-                        Choose file…
-                    </button>
-                    <button
-                        type='button'
-                        class='btn btn-outline-primary'
-                        :disabled='!pendingPersonnel.length'
-                        @click='mergeUploadedPersonnel'
-                    >
-                        Merge
-                    </button>
-                    <button
-                        type='button'
-                        class='btn btn-outline-primary'
-                        :disabled='!pendingPersonnel.length'
-                        @click='replaceUploadedPersonnel'
-                    >
-                        Replace
-                    </button>
-                    <button
-                        type='button'
-                        class='btn btn-outline-danger'
-                        :disabled='!personnel.length'
-                        @click='clearPersonnel'
-                    >
-                        Clear
-                    </button>
-                </div>
-                <p
-                    v-if='pendingPersonnel.length'
-                    class='form-text mb-0 mt-2'
-                >
-                    Parsed {{ pendingPersonnel.length }}
-                    {{ pendingPersonnel.length === 1 ? 'person' : 'people' }}
-                    from {{ pendingPersonnelFileName }}.
-                    <span v-if='pendingPersonnelPreview'> {{ pendingPersonnelPreview }}</span>
-                </p>
-                <TablerInlineAlert
-                    v-if='personnelUploadError'
-                    class='mt-3'
-                    severity='danger'
-                    title='Upload error'
-                    :description='personnelUploadError'
-                />
-            </template>
-        </TablerBorder>
-
-        <!-- ══ Search OP Template ══ -->
-        <div
-            v-if='expandedCard !== "search-op-template"'
-            class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
-            role='button'
-            tabindex='0'
-            :aria-expanded='false'
-            @click='toggleCard("search-op-template")'
-            @keydown.enter.prevent='toggleCard("search-op-template")'
-            @keydown.space.prevent='toggleCard("search-op-template")'
-        >
-            <p class='text-uppercase text-white-50 small mb-0'>
-                Search OP Template
-            </p>
-            <span
-                v-if='searchOpTemplateSubtitle'
-                class='text-muted small ms-2 text-truncate'
-            >{{ searchOpTemplateSubtitle }}</span>
-            <IconChevronDown
-                class='ms-auto transition-transform text-white-50 rotate-180'
-                :size='20'
-                stroke='1.5'
-            />
-        </div>
-        <TablerBorder
-            v-else
-            class='cloudtak-accent text-white mb-3'
-            :fill-height='false'
-            :shadow='false'
-            gap='sm'
-        >
-            <template #label>
-                <div
-                    class='d-flex align-items-center w-100 cursor-pointer user-select-none'
-                    role='button'
-                    tabindex='0'
-                    :aria-expanded='true'
-                    @click='toggleCard("search-op-template")'
-                    @keydown.enter.prevent='toggleCard("search-op-template")'
-                    @keydown.space.prevent='toggleCard("search-op-template")'
-                >
-                    <p class='text-uppercase text-white-50 small mb-0'>
-                        Search OP Template
-                    </p>
-                    <IconChevronDown
-                        class='ms-auto transition-transform text-white-50'
-                        :size='20'
-                        stroke='1.5'
-                    />
-                </div>
-            </template>
-
-            <p class='text-muted small mb-3'>
-                Used when opening a DataSync for a search operational period.
-                Ensure a default template named SAR exists; you can override it here.
-            </p>
-            <TablerInlineAlert
-                v-if='sarTemplateMissing'
-                class='mb-3'
-                severity='warning'
-                title='SAR template missing'
-                description='No DataSync template named SAR was found. Create one, or pick another template below. Search operational periods can still be opened.'
-            />
-            <TablerInlineAlert
-                v-if='templatesError'
-                class='mb-3'
-                severity='danger'
-                title='Could not load templates'
-                :description='templatesError'
-            />
+            <!-- ══ Statistical Distance (LPB) ══ -->
             <div
-                v-if='templatesLoading'
-                class='text-muted small'
+                v-if='expandedCard !== "lpb"'
+                class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
+                role='button'
+                tabindex='0'
+                :aria-expanded='false'
+                @click='toggleCard("lpb")'
+                @keydown.enter.prevent='toggleCard("lpb")'
+                @keydown.space.prevent='toggleCard("lpb")'
             >
-                <span class='spinner-border spinner-border-sm me-1' />
-                Loading templates…
+                <p class='text-uppercase text-white-50 small mb-0'>
+                    Statistical Distance (LPB)
+                </p>
+                <IconChevronDown
+                    class='ms-auto transition-transform text-white-50 rotate-180'
+                    :size='20'
+                    stroke='1.5'
+                />
             </div>
-            <TablerEnum
-                v-else-if='searchOpTemplateOptions.length'
-                v-model='searchOpTemplateLabel'
-                label='Template'
-                :options='searchOpTemplateOptions'
-            />
-            <p
+            <TablerBorder
                 v-else
-                class='text-muted small mb-0'
+                class='cloudtak-accent text-white mb-3'
+                :fill-height='false'
+                :shadow='false'
+                gap='sm'
             >
-                No DataSync templates are available.
-            </p>
-        </TablerBorder>
+                <template #label>
+                    <div
+                        class='d-flex align-items-center w-100 cursor-pointer user-select-none'
+                        role='button'
+                        tabindex='0'
+                        :aria-expanded='true'
+                        @click='toggleCard("lpb")'
+                        @keydown.enter.prevent='toggleCard("lpb")'
+                        @keydown.space.prevent='toggleCard("lpb")'
+                    >
+                        <p class='text-uppercase text-white-50 small mb-0'>
+                            Statistical Distance (LPB)
+                        </p>
+                        <IconChevronDown
+                            class='ms-auto transition-transform text-white-50'
+                            :size='20'
+                            stroke='1.5'
+                        />
+                    </div>
+                </template>
 
-        <!-- ══ Subject Profiles ══ -->
-        <div
-            v-if='expandedCard !== "subject-profiles"'
-            class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
-            role='button'
-            tabindex='0'
-            :aria-expanded='false'
-            @click='toggleCard("subject-profiles")'
-            @keydown.enter.prevent='toggleCard("subject-profiles")'
-            @keydown.space.prevent='toggleCard("subject-profiles")'
-        >
-            <p class='text-uppercase text-white-50 small mb-0'>
-                Subject Profiles
-            </p>
-            <IconChevronDown
-                class='ms-auto transition-transform text-white-50 rotate-180'
-                :size='20'
-                stroke='1.5'
-            />
-        </div>
-        <TablerBorder
-            v-else
-            class='cloudtak-accent text-white mb-3'
-            :fill-height='false'
-            :shadow='false'
-            gap='sm'
-        >
-            <template #label>
-                <div
-                    class='d-flex align-items-center w-100 cursor-pointer user-select-none'
-                    role='button'
-                    tabindex='0'
-                    :aria-expanded='true'
-                    @click='toggleCard("subject-profiles")'
-                    @keydown.enter.prevent='toggleCard("subject-profiles")'
-                    @keydown.space.prevent='toggleCard("subject-profiles")'
+                <p class='text-muted small mb-3'>
+                    Upload a JSON array matching the Arizona LPB table
+                    (<code>category</code>, <code>cases</code>, <code>qAmi</code>–<code>qDmi</code>).
+                    Replaces the table used in Search Area. No silent merge.
+                </p>
+
+                <p class='mb-2'>
+                    <span class='badge bg-blue-lt'>
+                        {{ lpbIsCustom ? 'Custom upload' : 'Bundled Arizona' }}
+                    </span>
+                    <span class='text-muted small ms-2'>
+                        {{ lpbCategoryCount }} categor{{ lpbCategoryCount === 1 ? 'y' : 'ies' }}
+                    </span>
+                </p>
+
+                <input
+                    ref='lpbFileInput'
+                    type='file'
+                    class='d-none'
+                    accept='.json,application/json'
+                    @change='onLpbFileChange'
                 >
-                    <p class='text-uppercase text-white-50 small mb-0'>
-                        Subject Profiles
-                    </p>
-                    <IconChevronDown
-                        class='ms-auto transition-transform text-white-50'
-                        :size='20'
-                        stroke='1.5'
-                    />
+                <div class='d-flex flex-wrap gap-2'>
+                    <button
+                        type='button'
+                        class='btn btn-primary'
+                        @click='pickLpbFile'
+                    >
+                        Upload JSON…
+                    </button>
+                    <button
+                        type='button'
+                        class='btn btn-outline-secondary'
+                        :disabled='!lpbIsCustom'
+                        @click='resetLpb'
+                    >
+                        Reset to bundled table
+                    </button>
                 </div>
-            </template>
+                <TablerInlineAlert
+                    v-if='lpbUploadError'
+                    class='mt-3'
+                    severity='danger'
+                    title='Upload error'
+                    :description='lpbUploadError'
+                />
+                <TablerInlineAlert
+                    v-if='lpbUploadOk'
+                    class='mt-3'
+                    severity='success'
+                    title='LPB table updated'
+                    :description='lpbUploadOk'
+                />
+            </TablerBorder>
 
-            <p class='text-muted small mb-3'>
-                These labels appear in Open Incident and Subject Information.
-                Changes apply in this browser only.
-            </p>
-
-            <NumberedTextList
-                v-model='draftProfiles'
-                :max='MAX_SUBJECT_PROFILES'
-                item-label='Subject Profile'
-                max-hint='Maximum of 80 subject profiles.'
-            />
-
-            <div class='d-flex flex-wrap gap-2 mt-3'>
-                <button
-                    type='button'
-                    class='btn btn-primary'
-                    :disabled='!subjectProfilesDirty'
-                    @click='saveSubjectProfiles'
-                >
-                    Save
-                </button>
-                <button
-                    type='button'
-                    class='btn btn-outline-secondary'
-                    @click='resetSubjectProfilesToDefaults'
-                >
-                    Reset to defaults
-                </button>
-            </div>
-
-            <hr class='my-3'>
-
-            <p class='small text-uppercase text-white-50 mb-2'>
-                Upload list
-            </p>
-            <p class='text-muted small mb-2'>
-                JSON array, <code>{ "subjectProfiles": [...] }</code>
-                (older files may use <code>{ "subjectTypes": [...] }</code>),
-                or CSV / one profile per line.
-            </p>
-            <input
-                ref='subjectFileInput'
-                type='file'
-                class='d-none'
-                accept='.json,.csv,.txt,application/json,text/csv,text/plain'
-                @change='onSubjectFileChange'
+            <!-- ══ WiSAR Server ══ -->
+            <div
+                v-if='expandedCard !== "wisar"'
+                class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
+                role='button'
+                tabindex='0'
+                :aria-expanded='false'
+                @click='toggleCard("wisar")'
+                @keydown.enter.prevent='toggleCard("wisar")'
+                @keydown.space.prevent='toggleCard("wisar")'
             >
-            <div class='d-flex flex-wrap gap-2'>
-                <button
-                    type='button'
-                    class='btn btn-outline-secondary'
-                    @click='pickSubjectFile'
-                >
-                    Choose file…
-                </button>
-                <button
-                    type='button'
-                    class='btn btn-outline-primary'
-                    :disabled='!pendingSubjectProfiles.length'
-                    @click='mergeUploadedSubjectProfiles'
-                >
-                    Merge
-                </button>
-                <button
-                    type='button'
-                    class='btn btn-outline-primary'
-                    :disabled='!pendingSubjectProfiles.length'
-                    @click='replaceUploadedSubjectProfiles'
-                >
-                    Replace
-                </button>
+                <p class='text-uppercase text-white-50 small mb-0'>
+                    WiSAR Server
+                </p>
+                <IconChevronDown
+                    class='ms-auto transition-transform text-white-50 rotate-180'
+                    :size='20'
+                    stroke='1.5'
+                />
             </div>
-            <p
-                v-if='pendingSubjectProfiles.length'
-                class='form-text mb-0 mt-2'
+            <TablerBorder
+                v-else
+                class='cloudtak-accent text-white mb-3'
+                :fill-height='false'
+                :shadow='false'
+                gap='sm'
             >
-                Parsed {{ pendingSubjectProfiles.length }} profile{{ pendingSubjectProfiles.length === 1 ? '' : 's' }}
-                from {{ pendingSubjectFileName }}.
-            </p>
-            <TablerInlineAlert
-                v-if='subjectUploadError'
-                class='mt-3'
-                severity='danger'
-                title='Upload error'
-                :description='subjectUploadError'
-            />
-        </TablerBorder>
+                <template #label>
+                    <div
+                        class='d-flex align-items-center w-100 cursor-pointer user-select-none'
+                        role='button'
+                        tabindex='0'
+                        :aria-expanded='true'
+                        @click='toggleCard("wisar")'
+                        @keydown.enter.prevent='toggleCard("wisar")'
+                        @keydown.space.prevent='toggleCard("wisar")'
+                    >
+                        <p class='text-uppercase text-white-50 small mb-0'>
+                            WiSAR Server
+                        </p>
+                        <IconChevronDown
+                            class='ms-auto transition-transform text-white-50'
+                            :size='20'
+                            stroke='1.5'
+                        />
+                    </div>
+                </template>
 
-        <!-- ══ Statistical Distance (LPB) ══ -->
-        <div
-            v-if='expandedCard !== "lpb"'
-            class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
-            role='button'
-            tabindex='0'
-            :aria-expanded='false'
-            @click='toggleCard("lpb")'
-            @keydown.enter.prevent='toggleCard("lpb")'
-            @keydown.space.prevent='toggleCard("lpb")'
-        >
-            <p class='text-uppercase text-white-50 small mb-0'>
-                Statistical Distance (LPB)
-            </p>
-            <IconChevronDown
-                class='ms-auto transition-transform text-white-50 rotate-180'
-                :size='20'
-                stroke='1.5'
-            />
-        </div>
-        <TablerBorder
-            v-else
-            class='cloudtak-accent text-white mb-3'
-            :fill-height='false'
-            :shadow='false'
-            gap='sm'
-        >
-            <template #label>
-                <div
-                    class='d-flex align-items-center w-100 cursor-pointer user-select-none'
-                    role='button'
-                    tabindex='0'
-                    :aria-expanded='true'
-                    @click='toggleCard("lpb")'
-                    @keydown.enter.prevent='toggleCard("lpb")'
-                    @keydown.space.prevent='toggleCard("lpb")'
-                >
-                    <p class='text-uppercase text-white-50 small mb-0'>
-                        Statistical Distance (LPB)
-                    </p>
-                    <IconChevronDown
-                        class='ms-auto transition-transform text-white-50'
-                        :size='20'
-                        stroke='1.5'
-                    />
+                <p class='text-muted small mb-3'>
+                    Where Travel Time and TARR analyses run. Leave blank to use the
+                    default ({{ wisarDefaultUrl }}). {{ scopeNote }}
+                </p>
+                <TablerInput
+                    v-model='draftWisarUrl'
+                    label='WiSAR Server'
+                    :placeholder='wisarDefaultUrl'
+                    :error='draftWisarUrlInvalid ? "Enter an http(s) address, e.g. https://wisar.example.org" : ""'
+                    autocomplete='url'
+                />
+                <p class='text-muted small mt-2 mb-0'>
+                    In use: {{ wisarBaseUrl }}
+                </p>
+                <div class='d-flex flex-wrap gap-2 mt-3'>
+                    <button
+                        type='button'
+                        class='btn btn-primary'
+                        :disabled='!wisarUrlDirty || draftWisarUrlInvalid'
+                        @click='saveWisarUrl'
+                    >
+                        Save
+                    </button>
+                    <button
+                        type='button'
+                        class='btn btn-outline-secondary'
+                        :disabled='draftWisarUrlInvalid || wisarChecking'
+                        @click='testWisarConnection'
+                    >
+                        {{ wisarChecking ? 'Testing…' : 'Test connection' }}
+                    </button>
+                    <button
+                        type='button'
+                        class='btn btn-outline-secondary'
+                        :disabled='!wisarUrl && !draftWisarUrl'
+                        @click='resetWisarUrl'
+                    >
+                        Use default
+                    </button>
                 </div>
-            </template>
+                <TablerInlineAlert
+                    v-if='wisarCheck'
+                    class='mt-3'
+                    :severity='wisarCheck.status === "ok" ? "success" : wisarCheck.status === "degraded" ? "warning" : "danger"'
+                    :title='wisarCheckTitle'
+                    :description='wisarCheck.message'
+                />
+            </TablerBorder>
 
-            <p class='text-muted small mb-3'>
-                Upload a JSON array matching the Arizona LPB table
-                (<code>category</code>, <code>cases</code>, <code>qAmi</code>–<code>qDmi</code>).
-                Replaces the table used in Search Area. No silent merge.
-            </p>
-
-            <p class='mb-2'>
-                <span class='badge bg-blue-lt'>
-                    {{ lpbIsCustom ? 'Custom upload' : 'Bundled Arizona' }}
-                </span>
-                <span class='text-muted small ms-2'>
-                    {{ lpbCategoryCount }} categor{{ lpbCategoryCount === 1 ? 'y' : 'ies' }}
-                </span>
-            </p>
-
-            <input
-                ref='lpbFileInput'
-                type='file'
-                class='d-none'
-                accept='.json,application/json'
-                @change='onLpbFileChange'
+            <!-- ══ CAD & Events ══ -->
+            <div
+                v-if='expandedCard !== "cad-events"'
+                class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
+                role='button'
+                tabindex='0'
+                :aria-expanded='false'
+                @click='toggleCard("cad-events")'
+                @keydown.enter.prevent='toggleCard("cad-events")'
+                @keydown.space.prevent='toggleCard("cad-events")'
             >
-            <div class='d-flex flex-wrap gap-2'>
-                <button
-                    type='button'
-                    class='btn btn-primary'
-                    @click='pickLpbFile'
-                >
-                    Upload JSON…
-                </button>
-                <button
-                    type='button'
-                    class='btn btn-outline-secondary'
-                    :disabled='!lpbIsCustom'
-                    @click='resetLpb'
-                >
-                    Reset to bundled table
-                </button>
+                <p class='text-uppercase text-white-50 small mb-0'>
+                    CAD &amp; Events
+                </p>
+                <IconChevronDown
+                    class='ms-auto transition-transform text-white-50 rotate-180'
+                    :size='20'
+                    stroke='1.5'
+                />
             </div>
-            <TablerInlineAlert
-                v-if='lpbUploadError'
-                class='mt-3'
-                severity='danger'
-                title='Upload error'
-                :description='lpbUploadError'
-            />
-            <TablerInlineAlert
-                v-if='lpbUploadOk'
-                class='mt-3'
-                severity='success'
-                title='LPB table updated'
-                :description='lpbUploadOk'
-            />
-        </TablerBorder>
+            <TablerBorder
+                v-else
+                class='cloudtak-accent text-white mb-3'
+                :fill-height='false'
+                :shadow='false'
+                gap='sm'
+            >
+                <template #label>
+                    <div
+                        class='d-flex align-items-center w-100 cursor-pointer user-select-none'
+                        role='button'
+                        tabindex='0'
+                        :aria-expanded='true'
+                        @click='toggleCard("cad-events")'
+                        @keydown.enter.prevent='toggleCard("cad-events")'
+                        @keydown.space.prevent='toggleCard("cad-events")'
+                    >
+                        <p class='text-uppercase text-white-50 small mb-0'>
+                            CAD &amp; Events
+                        </p>
+                        <IconChevronDown
+                            class='ms-auto transition-transform text-white-50'
+                            :size='20'
+                            stroke='1.5'
+                        />
+                    </div>
+                </template>
 
-        <!-- ══ WiSAR Server ══ -->
-        <div
-            v-if='expandedCard !== "wisar"'
-            class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
-            role='button'
-            tabindex='0'
-            :aria-expanded='false'
-            @click='toggleCard("wisar")'
-            @keydown.enter.prevent='toggleCard("wisar")'
-            @keydown.space.prevent='toggleCard("wisar")'
-        >
-            <p class='text-uppercase text-white-50 small mb-0'>
-                WiSAR Server
-            </p>
-            <IconChevronDown
-                class='ms-auto transition-transform text-white-50 rotate-180'
-                :size='20'
-                stroke='1.5'
-            />
-        </div>
-        <TablerBorder
-            v-else
-            class='cloudtak-accent text-white mb-3'
-            :fill-height='false'
-            :shadow='false'
-            gap='sm'
-        >
-            <template #label>
-                <div
-                    class='d-flex align-items-center w-100 cursor-pointer user-select-none'
-                    role='button'
-                    tabindex='0'
-                    :aria-expanded='true'
-                    @click='toggleCard("wisar")'
-                    @keydown.enter.prevent='toggleCard("wisar")'
-                    @keydown.space.prevent='toggleCard("wisar")'
-                >
-                    <p class='text-uppercase text-white-50 small mb-0'>
-                        WiSAR Server
-                    </p>
-                    <IconChevronDown
-                        class='ms-auto transition-transform text-white-50'
-                        :size='20'
-                        stroke='1.5'
-                    />
+                <p class='text-muted small mb-3'>
+                    The time zone of pasted CAD call times, and the map symbols used for incident
+                    Core Events (by CAD Type code). {{ scopeNote }}
+                </p>
+                <TablerInput
+                    v-model='draftCadUtcOffset'
+                    label='CAD time offset from UTC'
+                    :placeholder='`${DEFAULT_CAD_UTC_OFFSET} (default)`'
+                    :error='draftCadUtcOffsetInvalid ? "Use +HH:MM or -HH:MM, e.g. -06:00" : ""'
+                />
+                <div class='d-flex flex-wrap gap-2 mt-2'>
+                    <button
+                        type='button'
+                        class='btn btn-primary btn-sm'
+                        :disabled='draftCadUtcOffsetInvalid || draftCadUtcOffset.trim() === cadUtcOffset'
+                        @click='setCadUtcOffset(draftCadUtcOffset)'
+                    >
+                        Save
+                    </button>
                 </div>
-            </template>
-
-            <p class='text-muted small mb-3'>
-                Where Travel Time and TARR analyses run. Leave blank to use the
-                default ({{ wisarDefaultUrl }}). Applies in this browser only.
-            </p>
-            <TablerInput
-                v-model='draftWisarUrl'
-                label='WiSAR Server'
-                :placeholder='wisarDefaultUrl'
-                :error='draftWisarUrlInvalid ? "Enter an http(s) address, e.g. https://wisar.example.org" : ""'
-                autocomplete='url'
-            />
-            <p class='text-muted small mt-2 mb-0'>
-                In use: {{ wisarBaseUrl }}
-            </p>
-            <div class='d-flex flex-wrap gap-2 mt-3'>
-                <button
-                    type='button'
-                    class='btn btn-primary'
-                    :disabled='!wisarUrlDirty || draftWisarUrlInvalid'
-                    @click='saveWisarUrl'
+                <label class='form-label mt-3'>Event symbols</label>
+                <div class='d-flex flex-wrap align-items-center gap-2'>
+                    <span class='small'>{{ eventIconsSet ? 'Custom symbol map in use.' : 'Every event uses the default symbol.' }}</span>
+                    <input
+                        ref='eventIconsFileInput'
+                        type='file'
+                        accept='.json,application/json'
+                        class='d-none'
+                        @change='onEventIconsFile'
+                    >
+                    <button
+                        type='button'
+                        class='btn btn-outline-primary btn-sm'
+                        @click='eventIconsFileInput?.click()'
+                    >
+                        Upload JSON
+                    </button>
+                    <button
+                        v-if='eventIconsSet'
+                        type='button'
+                        class='btn btn-link btn-sm'
+                        @click='setEventIcons(null)'
+                    >
+                        Use default symbol
+                    </button>
+                </div>
+                <p
+                    v-if='eventIconsStatus'
+                    class='small mt-2 mb-0'
+                    :class='eventIconsError ? "text-danger" : "text-muted"'
                 >
-                    Save
-                </button>
-                <button
-                    type='button'
-                    class='btn btn-outline-secondary'
-                    :disabled='draftWisarUrlInvalid || wisarChecking'
-                    @click='testWisarConnection'
-                >
-                    {{ wisarChecking ? 'Testing…' : 'Test connection' }}
-                </button>
-                <button
-                    type='button'
-                    class='btn btn-outline-secondary'
-                    :disabled='!wisarUrl && !draftWisarUrl'
-                    @click='resetWisarUrl'
-                >
-                    Use default
-                </button>
-            </div>
-            <TablerInlineAlert
-                v-if='wisarCheck'
-                class='mt-3'
-                :severity='wisarCheck.status === "ok" ? "success" : wisarCheck.status === "degraded" ? "warning" : "danger"'
-                :title='wisarCheckTitle'
-                :description='wisarCheck.message'
-            />
-        </TablerBorder>
+                    {{ eventIconsStatus }}
+                </p>
+            </TablerBorder>
+        </fieldset>
     </div>
 </template>
 
@@ -1016,10 +1231,13 @@ import {
 } from '../../lib/missionTemplates.ts';
 import {
     hasDeploymentDefaults,
+    parseCadUtcOffset,
+    parseEventIcons,
     parseLpbTableJson,
     parseWisarUrl,
     resolveDeployment,
 } from '../../lib/pluginSettings.ts';
+import { DEFAULT_CAD_UTC_OFFSET } from '../../domain/coreEvent.ts';
 import {
     WISAR_DEFAULT_URL,
     checkWisarConnection,
@@ -1044,7 +1262,7 @@ import {
 
 const deploymentConfigured = hasDeploymentDefaults();
 
-type SettingsCard = 'folder' | 'default-channels' | 'your-agency' | 'aiding-agencies' | 'personnel' | 'search-op-template' | 'subject-profiles' | 'lpb' | 'wisar';
+type SettingsCard = 'folder' | 'cad-events' | 'default-channels' | 'your-agency' | 'aiding-agencies' | 'personnel' | 'search-op-template' | 'subject-profiles' | 'lpb' | 'wisar';
 const expandedCard = ref<SettingsCard | null>('folder');
 
 function toggleCard(card: SettingsCard): void {
@@ -1079,7 +1297,76 @@ const {
     setDefaultFieldChannels,
     setDefaultMgmtChannels,
     resetDefaultChannels,
+    cadUtcOffset,
+    eventIconsSet,
+    setCadUtcOffset,
+    setEventIcons,
+    shared,
+    sharedEditable,
+    sharedFound,
+    sharedBusy,
+    sharedError,
+    settingsLocked,
+    refreshShared,
+    createShared,
 } = usePluginSettings();
+
+// ── shared settings DataSync (#53) ──
+const sharedGroups = ref<string[]>([]);
+const scopeNote = computed(() => (shared.value
+    ? `Shared with everyone on ${shared.value.name}.`
+    : 'Applies in this browser only.'));
+
+async function onCreateShared(): Promise<void> {
+    try {
+        await createShared(sharedGroups.value);
+        sharedGroups.value = [];
+    } catch {
+        // shown via sharedError
+    }
+}
+
+function onPickShared(guid: string): void {
+    void refreshShared(guid);
+}
+
+// A refresh can bring new channel values; GroupSelect only reads them on mount.
+watch(sharedBusy, (busy) => {
+    if (!busy) channelPickerKey.value += 1;
+});
+
+// ── CAD & Events ──
+const draftCadUtcOffset = ref(cadUtcOffset.value);
+const draftCadUtcOffsetInvalid = computed(() => {
+    const value = draftCadUtcOffset.value.trim();
+    return value !== '' && !parseCadUtcOffset(value);
+});
+watch(cadUtcOffset, (value) => {
+    draftCadUtcOffset.value = value;
+});
+
+const eventIconsFileInput = ref<HTMLInputElement | null>(null);
+const eventIconsStatus = ref('');
+const eventIconsError = ref(false);
+
+async function onEventIconsFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    eventIconsError.value = false;
+    try {
+        const icons = parseEventIcons(JSON.parse(await file.text()));
+        if (!icons) throw new Error('The file must be a JSON object (see docs/event-icons.md).');
+        setEventIcons(icons);
+        eventIconsStatus.value = `Loaded ${file.name}.`;
+    } catch (err) {
+        eventIconsError.value = true;
+        eventIconsStatus.value = err instanceof SyntaxError
+            ? 'The file is not valid JSON.'
+            : (err instanceof Error ? err.message : String(err));
+    }
+}
 
 // GroupSelect reads its value only on mount; a new key shows a reset.
 const channelPickerKey = ref(0);

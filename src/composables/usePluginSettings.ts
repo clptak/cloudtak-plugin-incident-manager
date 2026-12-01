@@ -3,13 +3,31 @@ import bundledAzlpb from '../data/azlpb_table.json';
 import {
     deploymentSubjectProfiles,
     loadPluginSettings,
+    loadSharedSettingsCache,
     normalizeChannelNames,
+    parseCadUtcOffset,
+    parseEventIcons,
     parseWisarUrl,
     resolveDeployment,
     savePluginSettings,
+    saveSharedSettingsCache,
     type AzlpbEntry,
     type PluginSettings,
+    type SharedSettingsCache,
 } from '../lib/pluginSettings.ts';
+import {
+    chooseSettingsDataSync,
+    settingsDataSyncName,
+    sharedRecordFromSettings,
+    type SettingsDataSync,
+} from '../lib/sharedSettings.ts';
+import {
+    canEditSettings,
+    createSettingsDataSync,
+    findSettingsDataSyncs,
+    loadSharedSettings,
+    saveSharedSettings,
+} from '../lib/sharedSettingsStore.ts';
 import type { D4HMember } from '../lib/d4hTypes.ts';
 import { normalizePersonnel } from '../lib/personnel.ts';
 import {
@@ -23,8 +41,21 @@ const BUNDLED_LPB_TABLE = bundledAzlpb as AzlpbEntry[];
 
 const state = ref<PluginSettings>(loadPluginSettings());
 
-function persist(next: PluginSettings): void {
-    state.value = {
+// ── shared settings DataSync (#53) ──────────────────────────────────────
+
+/** The agency's settings DataSync this browser uses, or null for this browser's own settings. */
+const shared = ref<SharedSettingsCache | null>(loadSharedSettingsCache());
+/** This user is an owner of the settings DataSync and can change shared settings. */
+const sharedEditable = ref(false);
+/** Every settings DataSync on the user's channels (more than one: the user picks). */
+const sharedFound = ref<SettingsDataSync[]>([]);
+const sharedBusy = ref(false);
+const sharedError = ref('');
+let refreshStarted = false;
+let saveChain: Promise<void> = Promise.resolve();
+
+function normalize(next: PluginSettings): PluginSettings {
+    return {
         subjectProfiles: normalizeSubjectProfiles(next.subjectProfiles),
         lpbTable: next.lpbTable,
         yourAgency: next.yourAgency.trim(),
@@ -36,11 +67,139 @@ function persist(next: PluginSettings): void {
         wisarUrl: parseWisarUrl(next.wisarUrl) ?? '',
         defaultFieldChannels: normalizeChannelNames(next.defaultFieldChannels),
         defaultMgmtChannels: normalizeChannelNames(next.defaultMgmtChannels),
+        cadUtcOffset: parseCadUtcOffset(next.cadUtcOffset),
+        eventIcons: parseEventIcons(next.eventIcons),
     };
+}
+
+function setShared(cache: SharedSettingsCache | null): void {
+    shared.value = cache;
+    saveSharedSettingsCache(cache);
+    state.value = loadPluginSettings();
+}
+
+function errorText(err: unknown): string {
+    return err instanceof Error ? err.message : String(err);
+}
+
+/** Save to the shared DataSync, one save at a time; a failed save puts the old values back. */
+function pushShared(next: PluginSettings): void {
+    const current = shared.value;
+    if (!current) return;
+    const before = current.record;
+    const record = sharedRecordFromSettings(next);
+    setShared({ ...current, record, syncedAt: new Date().toISOString() });
+    sharedError.value = '';
+    saveChain = saveChain.then(async () => {
+        try {
+            await saveSharedSettings({
+                guid: current.guid,
+                record,
+                before,
+                storage: current.storage ?? 'properties',
+                token: current.ownerToken,
+            });
+        } catch (err) {
+            sharedError.value = `Shared settings were not saved: ${errorText(err)}`;
+            if (shared.value?.guid === current.guid) setShared({ ...shared.value, record: before });
+        }
+    });
+}
+
+function persist(next: PluginSettings): void {
+    const normalized = normalize(next);
+    if (shared.value) {
+        if (!sharedEditable.value) {
+            sharedError.value = `Only an owner of ${shared.value.name} can change shared settings.`;
+            return;
+        }
+        state.value = normalized;
+        pushShared(normalized);
+        return;
+    }
+    state.value = normalized;
     savePluginSettings(state.value);
 }
 
+/**
+ * Find the settings DataSync on the user's channels and read it. Offline or
+ * on error, the saved copy stays in use.
+ */
+async function refreshShared(pickGuid?: string): Promise<void> {
+    sharedBusy.value = true;
+    sharedError.value = '';
+    try {
+        const found = await findSettingsDataSyncs();
+        sharedFound.value = found;
+        const chosen = chooseSettingsDataSync(found, pickGuid ?? shared.value?.guid);
+        if (!chosen) {
+            if (shared.value) {
+                sharedError.value = `${shared.value.name} is no longer on your channels, so this browser's own settings are in use.`;
+            }
+            sharedEditable.value = false;
+            setShared(null);
+            return;
+        }
+        const ownerToken = shared.value?.guid === chosen.guid ? shared.value.ownerToken : undefined;
+        const loaded = await loadSharedSettings(chosen.guid, ownerToken);
+        sharedEditable.value = !!ownerToken || await canEditSettings(chosen.guid, ownerToken);
+        setShared({
+            guid: chosen.guid,
+            name: chosen.name,
+            record: loaded.record,
+            storage: loaded.storage,
+            ownerToken,
+            syncedAt: new Date().toISOString(),
+        });
+        if (loaded.invalid.length) {
+            sharedError.value = `Some shared settings could not be read and use defaults: ${loaded.invalid.join(', ')}`;
+        }
+    } catch (err) {
+        sharedError.value = shared.value
+            ? `Could not reach the shared settings; using the copy saved ${shared.value.syncedAt ? 'on ' + new Date(shared.value.syncedAt).toLocaleString() : 'earlier'}. (${errorText(err)})`
+            : `Could not look for shared settings: ${errorText(err)}`;
+    } finally {
+        sharedBusy.value = false;
+    }
+}
+
+/** Create the settings DataSync from the settings in use now; this browser becomes its owner. */
+async function createShared(groups: string[]): Promise<void> {
+    sharedBusy.value = true;
+    sharedError.value = '';
+    try {
+        const record = sharedRecordFromSettings(state.value);
+        const created = await createSettingsDataSync({
+            name: settingsDataSyncName(state.value.yourAgency),
+            groups,
+            record,
+        });
+        sharedEditable.value = true;
+        setShared({
+            guid: created.guid,
+            name: created.name,
+            record,
+            storage: created.storage,
+            ownerToken: created.token,
+            syncedAt: new Date().toISOString(),
+        });
+        sharedFound.value = [
+            { guid: created.guid, name: created.name, groups, createTime: new Date().toISOString() },
+            ...sharedFound.value.filter((d) => d.guid !== created.guid),
+        ];
+    } catch (err) {
+        sharedError.value = errorText(err);
+        throw err;
+    } finally {
+        sharedBusy.value = false;
+    }
+}
+
 export function usePluginSettings() {
+    if (!refreshStarted) {
+        refreshStarted = true;
+        void refreshShared();
+    }
     const subjectProfiles = computed(() => state.value.subjectProfiles);
     const lpbTable = computed(() => state.value.lpbTable ?? BUNDLED_LPB_TABLE);
     const lpbIsCustom = computed(() => state.value.lpbTable !== null);
@@ -57,6 +216,10 @@ export function usePluginSettings() {
     const wisarBaseUrl = computed(() => resolveWisarUrl(state.value.wisarUrl));
     const defaultFieldChannels = computed(() => state.value.defaultFieldChannels);
     const defaultMgmtChannels = computed(() => state.value.defaultMgmtChannels);
+    const cadUtcOffset = computed(() => state.value.cadUtcOffset);
+    const eventIconsSet = computed(() => state.value.eventIcons !== null);
+    /** Inputs are locked: shared settings this user can't change. */
+    const settingsLocked = computed(() => !!shared.value && !sharedEditable.value);
 
     function setSubjectProfiles(profiles: string[]): void {
         persist({ ...state.value, subjectProfiles: profiles });
@@ -121,6 +284,14 @@ export function usePluginSettings() {
         });
     }
 
+    function setCadUtcOffset(offset: string): void {
+        persist({ ...state.value, cadUtcOffset: offset });
+    }
+
+    function setEventIcons(icons: unknown): void {
+        persist({ ...state.value, eventIcons: icons });
+    }
+
     function enumOptions(current = ''): string[] {
         return subjectProfileEnumOptions(subjectProfiles.value, current);
     }
@@ -154,6 +325,18 @@ export function usePluginSettings() {
         setDefaultFieldChannels,
         setDefaultMgmtChannels,
         resetDefaultChannels,
+        cadUtcOffset,
+        eventIconsSet,
+        setCadUtcOffset,
+        setEventIcons,
         enumOptions,
+        shared: computed(() => shared.value),
+        sharedEditable: computed(() => sharedEditable.value),
+        sharedFound: computed(() => sharedFound.value),
+        sharedBusy: computed(() => sharedBusy.value),
+        sharedError: computed(() => sharedError.value),
+        settingsLocked,
+        refreshShared,
+        createShared,
     };
 }
