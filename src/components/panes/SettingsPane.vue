@@ -43,7 +43,9 @@
                         Your changes are saved there for everyone.
                     </template>
                     <template v-else>
-                        Only its owners can change them.
+                        Only its owners can change them. If that is you (you created it on another
+                        computer, or were made an owner in TAK), subscribe to it once in CloudTAK's
+                        Data Syncs, then click Refresh.
                     </template>
                 </p>
                 <div class='d-flex flex-wrap align-items-center gap-2'>
@@ -1095,6 +1097,187 @@
                 />
             </TablerBorder>
 
+            <!-- ══ Incident Types (#53) ══ -->
+            <div
+                v-if='expandedCard !== "incident-types"'
+                class='cloudtak-accent border rounded-3 text-white mb-3 px-3 py-2 d-flex align-items-center cursor-pointer user-select-none'
+                role='button'
+                tabindex='0'
+                :aria-expanded='false'
+                @click='toggleCard("incident-types")'
+                @keydown.enter.prevent='toggleCard("incident-types")'
+                @keydown.space.prevent='toggleCard("incident-types")'
+            >
+                <p class='text-uppercase text-white-50 small mb-0'>
+                    Incident Types
+                </p>
+                <span class='text-muted small ms-2 text-truncate'>{{ incidentTypes.length }} types{{ incidentTypesCustom ? '' : ' (built-in)' }}</span>
+                <IconChevronDown
+                    class='ms-auto transition-transform text-white-50 rotate-180'
+                    :size='20'
+                    stroke='1.5'
+                />
+            </div>
+            <TablerBorder
+                v-else
+                class='cloudtak-accent text-white mb-3'
+                :fill-height='false'
+                :shadow='false'
+                gap='sm'
+            >
+                <template #label>
+                    <div
+                        class='d-flex align-items-center w-100 cursor-pointer user-select-none'
+                        role='button'
+                        tabindex='0'
+                        :aria-expanded='true'
+                        @click='toggleCard("incident-types")'
+                        @keydown.enter.prevent='toggleCard("incident-types")'
+                        @keydown.space.prevent='toggleCard("incident-types")'
+                    >
+                        <p class='text-uppercase text-white-50 small mb-0'>
+                            Incident Types
+                        </p>
+                        <IconChevronDown
+                            class='ms-auto transition-transform text-white-50'
+                            :size='20'
+                            stroke='1.5'
+                        />
+                    </div>
+                </template>
+
+                <p class='text-muted small mb-3'>
+                    The types offered on Create Mission, in this order: drag a type by its handle
+                    to move it. For each, choose what the
+                    incident gets: <strong>Search tools</strong> (urgency, scenarios, lost person
+                    behavior, segmentation, consensus, CASIE, clues), a <strong>Subject profile</strong>
+                    on Create, and <strong>ICS 207 / 209</strong> in the IAP. Renaming a type is safe;
+                    incidents already created keep working. Click Save to keep your changes.
+                    {{ scopeNote }}
+                </p>
+                <div ref='typeListRef'>
+                    <div
+                        v-for='(t, i) in draftTypes'
+                        :key='t.slug'
+                        class='border rounded-2 p-2 mb-2'
+                    >
+                        <div class='d-flex flex-wrap align-items-center gap-2'>
+                            <button
+                                type='button'
+                                class='btn btn-sm btn-ghost-secondary type-drag-handle px-1'
+                                :aria-label='`Drag to move ${t.label}; or use the up and down arrow keys`'
+                                title='Drag to reorder'
+                                @keydown.up.prevent='moveType(i, -1)'
+                                @keydown.down.prevent='moveType(i, 1)'
+                            >
+                                <IconGripVertical
+                                    :size='18'
+                                    stroke='1.5'
+                                />
+                            </button>
+                            <component
+                                :is='INCIDENT_TYPE_ICON_COMPONENTS[t.icon]'
+                                :size='20'
+                                stroke='1.5'
+                            />
+                            <input
+                                v-model='t.label'
+                                type='text'
+                                class='form-control form-control-sm flex-grow-1 w-auto'
+                                :aria-label='`Name of type ${i + 1}`'
+                                maxlength='40'
+                            >
+                            <select
+                                v-model='t.icon'
+                                class='form-select form-select-sm w-auto'
+                                :aria-label='`Icon for ${t.label}`'
+                            >
+                                <option
+                                    v-for='icon in INCIDENT_TYPE_ICONS'
+                                    :key='icon'
+                                    :value='icon'
+                                >
+                                    {{ icon }}
+                                </option>
+                            </select>
+                            <button
+                                type='button'
+                                class='btn btn-sm btn-ghost-danger'
+                                :disabled='draftTypes.length === 1'
+                                :aria-label='`Remove ${t.label}`'
+                                @click='draftTypes.splice(i, 1)'
+                            >
+                                Remove
+                            </button>
+                        </div>
+                        <div class='d-flex flex-wrap gap-3 mt-2 small'>
+                            <label class='form-check mb-0'>
+                                <input
+                                    v-model='t.searchTools'
+                                    type='checkbox'
+                                    class='form-check-input'
+                                >
+                                <span class='form-check-label'>Search tools</span>
+                            </label>
+                            <label class='form-check mb-0'>
+                                <input
+                                    v-model='t.subjectProfile'
+                                    type='checkbox'
+                                    class='form-check-input'
+                                >
+                                <span class='form-check-label'>Subject profile</span>
+                            </label>
+                            <label class='form-check mb-0'>
+                                <input
+                                    v-model='t.extendedIcs'
+                                    type='checkbox'
+                                    class='form-check-input'
+                                >
+                                <span class='form-check-label'>ICS 207 / 209</span>
+                            </label>
+                            <span class='text-muted ms-auto'>Saved as <code>{{ t.slug }}</code></span>
+                        </div>
+                    </div>
+                </div>
+                <div class='d-flex flex-wrap gap-2 mt-2'>
+                    <input
+                        v-model='newTypeLabel'
+                        type='text'
+                        class='form-control form-control-sm w-auto flex-grow-1'
+                        placeholder='New type, e.g. Warrant Service'
+                        aria-label='New incident type name'
+                        maxlength='40'
+                        @keydown.enter.prevent='addType'
+                    >
+                    <button
+                        type='button'
+                        class='btn btn-outline-primary btn-sm'
+                        :disabled='!newTypeLabel.trim() || draftTypes.length >= MAX_INCIDENT_TYPES'
+                        @click='addType'
+                    >
+                        Add type
+                    </button>
+                </div>
+                <div class='d-flex flex-wrap gap-2 mt-3'>
+                    <button
+                        type='button'
+                        class='btn btn-primary'
+                        :disabled='!typesDirty || draftTypes.some((t) => !t.label.trim())'
+                        @click='saveTypes'
+                    >
+                        Save
+                    </button>
+                    <button
+                        type='button'
+                        class='btn btn-outline-secondary'
+                        :disabled='!incidentTypesCustom'
+                        @click='resetTypes'
+                    >
+                        Reset to built-in
+                    </button>
+                </div>
+            </TablerBorder>
+
             <!-- ══ CAD & Events ══ -->
             <div
                 v-if='expandedCard !== "cad-events"'
@@ -1202,8 +1385,10 @@
 </template>
 
 <script setup lang='ts'>
-import { computed, onMounted, ref, watch } from 'vue';
-import { IconChevronDown } from '@tabler/icons-vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import Sortable from 'sortablejs';
+import type { SortableEvent } from 'sortablejs';
+import { IconChevronDown, IconGripVertical } from '@tabler/icons-vue';
 import {
     TablerBorder,
     TablerEnum,
@@ -1239,6 +1424,15 @@ import {
 } from '../../lib/pluginSettings.ts';
 import { DEFAULT_CAD_UTC_OFFSET } from '../../domain/coreEvent.ts';
 import {
+    BUILTIN_INCIDENT_TYPES,
+    INCIDENT_TYPE_ICONS,
+    MAX_INCIDENT_TYPES,
+    slugForLabel,
+    type IncidentTypeDef,
+} from '../../lib/incidentTypes.ts';
+import { moveItem } from '../../lib/searchScenarios.ts';
+import { INCIDENT_TYPE_ICON_COMPONENTS } from '../../lib/incidentTypeIcons.ts';
+import {
     WISAR_DEFAULT_URL,
     checkWisarConnection,
     resolveWisarUrl,
@@ -1262,7 +1456,7 @@ import {
 
 const deploymentConfigured = hasDeploymentDefaults();
 
-type SettingsCard = 'folder' | 'cad-events' | 'default-channels' | 'your-agency' | 'aiding-agencies' | 'personnel' | 'search-op-template' | 'subject-profiles' | 'lpb' | 'wisar';
+type SettingsCard = 'folder' | 'incident-types' | 'cad-events' | 'default-channels' | 'your-agency' | 'aiding-agencies' | 'personnel' | 'search-op-template' | 'subject-profiles' | 'lpb' | 'wisar';
 const expandedCard = ref<SettingsCard | null>('folder');
 
 function toggleCard(card: SettingsCard): void {
@@ -1301,6 +1495,9 @@ const {
     eventIconsSet,
     setCadUtcOffset,
     setEventIcons,
+    incidentTypes,
+    incidentTypesCustom,
+    setIncidentTypes,
     shared,
     sharedEditable,
     sharedFound,
@@ -1334,6 +1531,77 @@ function onPickShared(guid: string): void {
 watch(sharedBusy, (busy) => {
     if (!busy) channelPickerKey.value += 1;
 });
+
+// ── Incident Types (#53) ──
+function copyTypes(types: IncidentTypeDef[]): IncidentTypeDef[] {
+    return types.map((t) => ({ ...t }));
+}
+const draftTypes = ref<IncidentTypeDef[]>(copyTypes(incidentTypes.value));
+const newTypeLabel = ref('');
+const typesDirty = computed(() => JSON.stringify(draftTypes.value) !== JSON.stringify(incidentTypes.value));
+watch(incidentTypes, (types) => {
+    draftTypes.value = copyTypes(types);
+});
+
+function addType(): void {
+    const label = newTypeLabel.value.trim();
+    if (!label || draftTypes.value.length >= MAX_INCIDENT_TYPES) return;
+    // Slugs of removed types stay taken: old incidents still carry them.
+    const taken = [...draftTypes.value, ...incidentTypes.value, ...BUILTIN_INCIDENT_TYPES].map((t) => t.slug);
+    draftTypes.value.push({
+        slug: slugForLabel(label, taken),
+        label,
+        icon: 'dots',
+        searchTools: false,
+        subjectProfile: false,
+        extendedIcs: false,
+    });
+    newTypeLabel.value = '';
+}
+
+function moveType(index: number, step: -1 | 1): void {
+    const to = index + step;
+    if (to < 0 || to >= draftTypes.value.length) return;
+    draftTypes.value = moveItem(draftTypes.value, index, to);
+}
+
+// Drag to reorder by the grip handle; Save stores the order.
+const typeListRef = ref<HTMLElement | null>(null);
+let typeSortable: Sortable | undefined;
+
+function onTypeDrop(evt: SortableEvent): void {
+    const { oldIndex, newIndex, item, from } = evt;
+    if (oldIndex == null || newIndex == null || oldIndex === newIndex) return;
+    // Put the DOM back and let Vue re-render from the new order.
+    from.removeChild(item);
+    from.insertBefore(item, from.children[oldIndex] ?? null);
+    draftTypes.value = moveItem(draftTypes.value, oldIndex, newIndex);
+}
+
+watch([typeListRef, settingsLocked], ([el, locked]) => {
+    if (typeSortable && typeSortable.el !== el) {
+        typeSortable.destroy();
+        typeSortable = undefined;
+    }
+    if (!el) return;
+    if (!typeSortable) {
+        typeSortable = new Sortable(el, { handle: '.type-drag-handle', animation: 150, onEnd: onTypeDrop });
+    }
+    typeSortable.option('disabled', locked);
+});
+
+onBeforeUnmount(() => {
+    typeSortable?.destroy();
+    typeSortable = undefined;
+});
+
+function saveTypes(): void {
+    setIncidentTypes(copyTypes(draftTypes.value).map((t) => ({ ...t, label: t.label.trim() })));
+}
+
+function resetTypes(): void {
+    setIncidentTypes(null);
+}
 
 // ── CAD & Events ──
 const draftCadUtcOffset = ref(cadUtcOffset.value);
@@ -1722,6 +1990,8 @@ async function refreshMissionTemplates(): Promise<void> {
 }
 
 onMounted(() => {
+    // Opening Settings re-checks the shared DataSync and your owner access.
+    void refreshShared();
     void loadUserChannels();
     void refreshD4hAgencyCount();
     void refreshMissionTemplates();

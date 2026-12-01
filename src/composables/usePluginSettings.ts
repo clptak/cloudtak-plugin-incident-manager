@@ -3,6 +3,7 @@ import bundledAzlpb from '../data/azlpb_table.json';
 import {
     deploymentSubjectProfiles,
     loadPluginSettings,
+    loadOwnerToken,
     loadSharedSettingsCache,
     normalizeChannelNames,
     parseCadUtcOffset,
@@ -10,11 +11,18 @@ import {
     parseWisarUrl,
     resolveDeployment,
     savePluginSettings,
+    saveOwnerToken,
     saveSharedSettingsCache,
     type AzlpbEntry,
     type PluginSettings,
     type SharedSettingsCache,
 } from '../lib/pluginSettings.ts';
+import {
+    effectiveIncidentTypes,
+    incidentTypeDef,
+    normalizeIncidentTypes,
+    type IncidentTypeDef,
+} from '../lib/incidentTypes.ts';
 import {
     chooseSettingsDataSync,
     settingsDataSyncName,
@@ -45,8 +53,12 @@ const state = ref<PluginSettings>(loadPluginSettings());
 
 /** The agency's settings DataSync this browser uses, or null for this browser's own settings. */
 const shared = ref<SharedSettingsCache | null>(loadSharedSettingsCache());
-/** This user is an owner of the settings DataSync and can change shared settings. */
-const sharedEditable = ref(false);
+/**
+ * This user is an owner of the settings DataSync and can change shared
+ * settings. Holding the owner token is enough, so an owner can edit before
+ * (or without) reaching the server; the role check adds owners without one.
+ */
+const sharedEditable = ref(!!loadOwnerToken(shared.value?.guid));
 /** Every settings DataSync on the user's channels (more than one: the user picks). */
 const sharedFound = ref<SettingsDataSync[]>([]);
 const sharedBusy = ref(false);
@@ -69,10 +81,12 @@ function normalize(next: PluginSettings): PluginSettings {
         defaultMgmtChannels: normalizeChannelNames(next.defaultMgmtChannels),
         cadUtcOffset: parseCadUtcOffset(next.cadUtcOffset),
         eventIcons: parseEventIcons(next.eventIcons),
+        incidentTypes: normalizeIncidentTypes(next.incidentTypes),
     };
 }
 
 function setShared(cache: SharedSettingsCache | null): void {
+    if (cache?.ownerToken) saveOwnerToken(cache.guid, cache.ownerToken);
     shared.value = cache;
     saveSharedSettingsCache(cache);
     state.value = loadPluginSettings();
@@ -97,7 +111,7 @@ function pushShared(next: PluginSettings): void {
                 record,
                 before,
                 storage: current.storage ?? 'properties',
-                token: current.ownerToken,
+                token: loadOwnerToken(current.guid),
             });
         } catch (err) {
             sharedError.value = `Shared settings were not saved: ${errorText(err)}`;
@@ -110,7 +124,7 @@ function persist(next: PluginSettings): void {
     const normalized = normalize(next);
     if (shared.value) {
         if (!sharedEditable.value) {
-            sharedError.value = `Only an owner of ${shared.value.name} can change shared settings.`;
+            sharedError.value = readOnlyMessage(shared.value.name);
             return;
         }
         state.value = normalized;
@@ -119,6 +133,11 @@ function persist(next: PluginSettings): void {
     }
     state.value = normalized;
     savePluginSettings(state.value);
+}
+
+function readOnlyMessage(name: string): string {
+    return `Only an owner of ${name} can change shared settings. If you are its owner on another `
+        + `computer, or were made an owner in TAK, subscribe to ${name} in CloudTAK's Data Syncs once, then click Refresh.`;
 }
 
 /**
@@ -130,8 +149,20 @@ async function refreshShared(pickGuid?: string): Promise<void> {
     sharedError.value = '';
     try {
         const found = await findSettingsDataSyncs();
+        const wanted = pickGuid ?? shared.value?.guid;
+        let chosen = chooseSettingsDataSync(found, wanted);
+        // The list can leave out a DataSync that is still there (TAK list
+        // filters); before switching away, check the one in use directly.
+        if (shared.value && wanted === shared.value.guid && chosen?.guid !== wanted) {
+            try {
+                await loadSharedSettings(shared.value.guid, loadOwnerToken(shared.value.guid));
+                chosen = { guid: shared.value.guid, name: shared.value.name, groups: [], createTime: '' };
+                found.unshift(chosen);
+            } catch {
+                // really gone or unreachable: fall through
+            }
+        }
         sharedFound.value = found;
-        const chosen = chooseSettingsDataSync(found, pickGuid ?? shared.value?.guid);
         if (!chosen) {
             if (shared.value) {
                 sharedError.value = `${shared.value.name} is no longer on your channels, so this browser's own settings are in use.`;
@@ -140,9 +171,9 @@ async function refreshShared(pickGuid?: string): Promise<void> {
             setShared(null);
             return;
         }
-        const ownerToken = shared.value?.guid === chosen.guid ? shared.value.ownerToken : undefined;
+        const ownerToken = loadOwnerToken(chosen.guid);
         const loaded = await loadSharedSettings(chosen.guid, ownerToken);
-        sharedEditable.value = !!ownerToken || await canEditSettings(chosen.guid, ownerToken);
+        sharedEditable.value = !!ownerToken || await canEditSettings(chosen.guid);
         setShared({
             guid: chosen.guid,
             name: chosen.name,
@@ -155,6 +186,7 @@ async function refreshShared(pickGuid?: string): Promise<void> {
             sharedError.value = `Some shared settings could not be read and use defaults: ${loaded.invalid.join(', ')}`;
         }
     } catch (err) {
+        sharedEditable.value = !!loadOwnerToken(shared.value?.guid);
         sharedError.value = shared.value
             ? `Could not reach the shared settings; using the copy saved ${shared.value.syncedAt ? 'on ' + new Date(shared.value.syncedAt).toLocaleString() : 'earlier'}. (${errorText(err)})`
             : `Could not look for shared settings: ${errorText(err)}`;
@@ -195,6 +227,14 @@ async function createShared(groups: string[]): Promise<void> {
     }
 }
 
+/**
+ * How an incident of this slug behaves, from the settings in effect.
+ * Reactive inside computed(); does not start a shared-settings refresh.
+ */
+export function incidentTypeFor(slug: string | null | undefined): IncidentTypeDef {
+    return incidentTypeDef(slug, state.value.incidentTypes);
+}
+
 export function usePluginSettings() {
     if (!refreshStarted) {
         refreshStarted = true;
@@ -218,6 +258,9 @@ export function usePluginSettings() {
     const defaultMgmtChannels = computed(() => state.value.defaultMgmtChannels);
     const cadUtcOffset = computed(() => state.value.cadUtcOffset);
     const eventIconsSet = computed(() => state.value.eventIcons !== null);
+    /** Types offered on Create: the agency's list, else the built-in one. */
+    const incidentTypes = computed(() => effectiveIncidentTypes(state.value.incidentTypes));
+    const incidentTypesCustom = computed(() => state.value.incidentTypes !== null);
     /** Inputs are locked: shared settings this user can't change. */
     const settingsLocked = computed(() => !!shared.value && !sharedEditable.value);
 
@@ -292,6 +335,16 @@ export function usePluginSettings() {
         persist({ ...state.value, eventIcons: icons });
     }
 
+    /** Save the agency's types; null puts back the built-in list. */
+    function setIncidentTypes(types: IncidentTypeDef[] | null): void {
+        persist({ ...state.value, incidentTypes: types });
+    }
+
+    /** How an incident of this slug behaves (search tools, subject profile, ICS 207/209). */
+    function typeDef(slug: string | null | undefined): IncidentTypeDef {
+        return incidentTypeDef(slug, state.value.incidentTypes);
+    }
+
     function enumOptions(current = ''): string[] {
         return subjectProfileEnumOptions(subjectProfiles.value, current);
     }
@@ -329,6 +382,10 @@ export function usePluginSettings() {
         eventIconsSet,
         setCadUtcOffset,
         setEventIcons,
+        incidentTypes,
+        incidentTypesCustom,
+        setIncidentTypes,
+        typeDef,
         enumOptions,
         shared: computed(() => shared.value),
         sharedEditable: computed(() => sharedEditable.value),

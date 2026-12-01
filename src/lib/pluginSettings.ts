@@ -18,6 +18,7 @@ import {
     type ParseResult,
 } from './subjectProfiles.ts';
 import { normalizeBaseUrl } from './wisar.ts';
+import { normalizeIncidentTypes, type IncidentTypeDef } from './incidentTypes.ts';
 
 export const PLUGIN_SETTINGS_KEY = 'incident-manager:settings';
 
@@ -64,6 +65,8 @@ export interface PluginSettings {
     cadUtcOffset: string;
     /** Core Event symbol map (docs/event-icons.md) as parsed JSON. Null = none. */
     eventIcons: unknown;
+    /** The agency's incident types (#53). Null = the built-in list. */
+    incidentTypes: IncidentTypeDef[] | null;
 }
 
 export function defaultPluginSettings(): PluginSettings {
@@ -81,6 +84,7 @@ export function defaultPluginSettings(): PluginSettings {
         defaultMgmtChannels: [],
         cadUtcOffset: '',
         eventIcons: null,
+        incidentTypes: null,
     };
 }
 
@@ -405,6 +409,9 @@ export function applyDeploymentDefaults(
     if ('eventIcons' in rec) {
         settings.eventIcons = parseEventIcons(rec.eventIcons);
     }
+    if ('incidentTypes' in rec) {
+        settings.incidentTypes = normalizeIncidentTypes(rec.incidentTypes);
+    }
 
     return settings;
 }
@@ -428,6 +435,7 @@ export function settingsForStorage(
         defaultMgmtChannels: normalizeChannelNames(settings.defaultMgmtChannels),
         cadUtcOffset: parseCadUtcOffset(settings.cadUtcOffset),
         eventIcons: parseEventIcons(settings.eventIcons),
+        incidentTypes: normalizeIncidentTypes(settings.incidentTypes),
     };
 
     for (const key of SHARED_STRING_KEYS) {
@@ -521,6 +529,7 @@ export function parseStoredPluginSettings(raw: unknown): PluginSettings {
 
     if (typeof rec.cadUtcOffset === 'string') defaults.cadUtcOffset = parseCadUtcOffset(rec.cadUtcOffset);
     if ('eventIcons' in rec) defaults.eventIcons = parseEventIcons(rec.eventIcons);
+    if ('incidentTypes' in rec) defaults.incidentTypes = normalizeIncidentTypes(rec.incidentTypes);
 
     return defaults;
 }
@@ -585,6 +594,45 @@ export function saveSharedSettingsCache(cache: SharedSettingsCache | null): void
     try {
         if (cache) storage.setItem(SHARED_SETTINGS_CACHE_KEY, JSON.stringify(cache));
         else storage.removeItem(SHARED_SETTINGS_CACHE_KEY);
+    } catch {
+        // quota / private mode
+    }
+}
+
+/**
+ * Owner tokens for settings DataSyncs created in this browser, by guid. Kept
+ * apart from the shared-settings copy so that losing or replacing that copy
+ * never loses the token: without it this browser cannot save shared settings.
+ */
+export const SHARED_SETTINGS_OWNERS_KEY = 'incident-manager:shared-settings-owners';
+
+function readOwnerTokens(): Record<string, string> {
+    const storage = readStorage();
+    if (!storage) return {};
+    try {
+        const parsed: unknown = JSON.parse(storage.getItem(SHARED_SETTINGS_OWNERS_KEY) ?? '{}');
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+        return Object.fromEntries(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1]));
+    } catch {
+        return {};
+    }
+}
+
+/** The owner token this browser holds for a settings DataSync, if any. */
+export function loadOwnerToken(guid: string | undefined): string | undefined {
+    if (!guid) return undefined;
+    const tokens = readOwnerTokens();
+    if (tokens[guid]) return tokens[guid];
+    // Builds before the separate store kept the token in the shared copy.
+    const cached = loadSharedSettingsCache();
+    return cached?.guid === guid ? cached.ownerToken : undefined;
+}
+
+export function saveOwnerToken(guid: string, token: string | undefined): void {
+    const storage = readStorage();
+    if (!storage || !token) return;
+    try {
+        storage.setItem(SHARED_SETTINGS_OWNERS_KEY, JSON.stringify({ ...readOwnerTokens(), [guid]: token }));
     } catch {
         // quota / private mode
     }

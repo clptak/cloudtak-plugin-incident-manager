@@ -15,6 +15,7 @@ import {
     parseWisarUrl,
     type PluginSettings,
 } from './pluginSettings.ts';
+import { normalizeIncidentTypes } from './incidentTypes.ts';
 import { normalizePersonnel } from './personnel.ts';
 import { normalizeSubjectProfiles } from './subjectProfiles.ts';
 
@@ -39,6 +40,7 @@ export const SHARED_SETTING_FIELDS = [
     'defaultMgmtChannels',
     'cadUtcOffset',
     'eventIcons',
+    'incidentTypes',
 ] as const satisfies readonly (keyof PluginSettings)[];
 
 type SharedField = typeof SHARED_SETTING_FIELDS[number];
@@ -59,6 +61,7 @@ export function sharedRecordFromSettings(settings: PluginSettings): Record<Share
         defaultMgmtChannels: normalizeChannelNames(settings.defaultMgmtChannels),
         cadUtcOffset: parseCadUtcOffset(settings.cadUtcOffset),
         eventIcons: parseEventIcons(settings.eventIcons),
+        incidentTypes: normalizeIncidentTypes(settings.incidentTypes),
     };
 }
 

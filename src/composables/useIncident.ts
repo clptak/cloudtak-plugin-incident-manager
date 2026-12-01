@@ -3,10 +3,10 @@ import { useMapStore } from '../../../../src/stores/map.ts';
 import OverlayManager from '../../../../src/base/overlay.ts';
 import Subscription from '../../../../src/base/subscription.ts';
 import {
-    isSearchIncidentType,
     parseIncidentTypeFromRecord,
     SEARCH_ONLY_NAV_KEYS,
 } from '../lib/incidentType.ts';
+import { incidentTypeFor } from './usePluginSettings.ts';
 import { resolveIncidentTypeFromFamily } from '../lib/incidentTypeResolve.ts';
 
 /**
@@ -181,9 +181,10 @@ const effectiveIncidentType = computed(() => {
     if (activeMission.value) return activeMission.value.incidentType ?? '';
     return draftIncidentType.value;
 });
-const isSearchIncident = computed(() => isSearchIncidentType(effectiveIncidentType.value));
+// The type's Search tools switch decides (#53); built-in: only Search.
+const isSearchIncident = computed(() => incidentTypeFor(effectiveIncidentType.value).searchTools);
 /** Selected DataSync is `search` — ignores Create-form draft type. */
-const isSearchMission = computed(() => isSearchIncidentType(activeMission.value?.incidentType));
+const isSearchMission = computed(() => incidentTypeFor(activeMission.value?.incidentType).searchTools);
 
 /** Views that open without an active incident. */
 const MISSION_EXEMPT_NAV_KEYS = new Set(['create-open', 'settings', 'dashboard', 'task', 'casie']);

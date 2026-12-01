@@ -128,6 +128,8 @@ export interface IapContext {
     incidentName: string;
     incidentNumber: string;
     category: IncidentCategory;
+    /** The incident type adds ICS 207 and 209 (#53). Unset: the category rule. */
+    extendedIcs?: boolean;
 }
 
 function ics202(plan: IapPlan, ctx: IapContext, attachments: IapFormId[]): FilledForm {
@@ -396,6 +398,7 @@ export function hasMedicalContent(plan: IapPlan): boolean {
 export function iapFormPlanFor(plan: IapPlan, ctx: IapContext, hasUas = false): IapFormId[] {
     const base = planForms({
         category: ctx.category,
+        extendedIcs: ctx.extendedIcs,
         // The saved plan's explicit switch wins; detection only seeds it.
         hasUas: plan.uas.include || hasUas,
         hasMedical: hasMedicalContent(plan),
