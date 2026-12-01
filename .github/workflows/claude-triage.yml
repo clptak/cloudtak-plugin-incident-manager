@@ -55,7 +55,9 @@ jobs:
 
             Then read the code and post exactly ONE comment with
             `gh issue comment <number> --repo <repo> --body-file <file>`
-            (write the body to a file in /tmp first). Write it in plain language
+            (write the body to /tmp/triage-comment.md with the Write tool first;
+            no shell redirects, heredocs or pipes - run each gh command on its
+            own). Write it in plain language
             for someone new to the code. Sections:
 
             1. **Summary** - bug, feature request or question, in one or two sentences.
@@ -84,5 +86,6 @@ jobs:
           claude_args: |
             --permission-mode default
             --max-turns 30
+            --add-dir /tmp
             --allowedTools "Read,Glob,Grep,Write(//tmp/**),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh label list:*),Bash(gh search issues:*)"
             --disallowedTools "Edit,Bash(git push:*),Bash(gh pr:*),Bash(gh issue edit:*),Bash(gh issue close:*)"
