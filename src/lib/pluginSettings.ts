@@ -1,4 +1,7 @@
-/** Browser-local plugin preferences (subject profiles, custom LPB table). */
+/**
+ * Plugin settings: code defaults, then deployment files, then either the
+ * agency's shared settings DataSync (#53) or this browser's saved copy.
+ */
 
 import type { D4HMember } from './d4hTypes.ts';
 import { loadDeploymentBundle, type DeploymentConfig } from './deploymentDefaults.ts';
@@ -57,6 +60,10 @@ export interface PluginSettings {
     defaultFieldChannels: string[];
     /** Channel names pre-selected as Management Channels on Create Mission. */
     defaultMgmtChannels: string[];
+    /** UTC offset of pasted CAD call times ("-07:00"). Empty = the built-in default. */
+    cadUtcOffset: string;
+    /** Core Event symbol map (docs/event-icons.md) as parsed JSON. Null = none. */
+    eventIcons: unknown;
 }
 
 export function defaultPluginSettings(): PluginSettings {
@@ -72,7 +79,20 @@ export function defaultPluginSettings(): PluginSettings {
         wisarUrl: '',
         defaultFieldChannels: [],
         defaultMgmtChannels: [],
+        cadUtcOffset: '',
+        eventIcons: null,
     };
+}
+
+/** "+HH:MM" / "-HH:MM", or '' when blank or not an offset. */
+export function parseCadUtcOffset(raw: unknown): string {
+    const value = typeof raw === 'string' ? raw.trim() : '';
+    return /^[+-]\d{2}:\d{2}$/.test(value) ? value : '';
+}
+
+/** A usable event icon map is a JSON object; anything else means none. */
+export function parseEventIcons(raw: unknown): unknown {
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
 }
 
 /** Strings only, trimmed, blanks dropped, exact-match de-dupe. Channel names are case-sensitive. */
@@ -186,6 +206,8 @@ export interface ResolvedDeployment {
     lpbTable?: AzlpbEntry[];
     defaultFieldChannels?: string[];
     defaultMgmtChannels?: string[];
+    cadUtcOffset?: string;
+    eventIcons?: unknown;
 }
 
 const SHARED_STRING_KEYS = [
@@ -256,6 +278,17 @@ export function deploymentFromConfig(config: DeploymentConfig, files: Record<str
     if (fieldChannels.length) resolved.defaultFieldChannels = fieldChannels;
     const mgmtChannels = normalizeChannelNames(config.defaultMgmtChannels);
     if (mgmtChannels.length) resolved.defaultMgmtChannels = mgmtChannels;
+    const offset = parseCadUtcOffset(config.cadUtcOffset);
+    if (offset) resolved.cadUtcOffset = offset;
+    const icons = stagedText(files, config.eventIconsFile);
+    if (icons !== undefined) {
+        try {
+            const parsed = parseEventIcons(JSON.parse(icons));
+            if (parsed) resolved.eventIcons = parsed;
+        } catch {
+            // unreadable icon file: events use the default symbol
+        }
+    }
     return resolved;
 }
 
@@ -280,6 +313,8 @@ export function hasDeploymentDefaults(deployed: ResolvedDeployment = resolveDepl
     if (deployed.lpbTable?.length) return true;
     if (deployed.defaultFieldChannels?.length) return true;
     if (deployed.defaultMgmtChannels?.length) return true;
+    if (deployed.cadUtcOffset) return true;
+    if (deployed.eventIcons) return true;
     return false;
 }
 
@@ -313,6 +348,8 @@ export function applyDeploymentDefaults(
     if (deployed.lpbTable) settings.lpbTable = deployed.lpbTable.map((row) => ({ ...row }));
     if (deployed.defaultFieldChannels) settings.defaultFieldChannels = [...deployed.defaultFieldChannels];
     if (deployed.defaultMgmtChannels) settings.defaultMgmtChannels = [...deployed.defaultMgmtChannels];
+    if (deployed.cadUtcOffset) settings.cadUtcOffset = deployed.cadUtcOffset;
+    if (deployed.eventIcons) settings.eventIcons = deployed.eventIcons;
 
     if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return settings;
     const rec = stored as Record<string, unknown>;
@@ -362,6 +399,12 @@ export function applyDeploymentDefaults(
     if (Array.isArray(rec.defaultMgmtChannels)) {
         settings.defaultMgmtChannels = normalizeChannelNames(rec.defaultMgmtChannels);
     }
+    if (typeof rec.cadUtcOffset === 'string') {
+        settings.cadUtcOffset = parseCadUtcOffset(rec.cadUtcOffset) || settings.cadUtcOffset;
+    }
+    if ('eventIcons' in rec) {
+        settings.eventIcons = parseEventIcons(rec.eventIcons);
+    }
 
     return settings;
 }
@@ -383,6 +426,8 @@ export function settingsForStorage(
         lpbTable: settings.lpbTable,
         defaultFieldChannels: normalizeChannelNames(settings.defaultFieldChannels),
         defaultMgmtChannels: normalizeChannelNames(settings.defaultMgmtChannels),
+        cadUtcOffset: parseCadUtcOffset(settings.cadUtcOffset),
+        eventIcons: parseEventIcons(settings.eventIcons),
     };
 
     for (const key of SHARED_STRING_KEYS) {
@@ -409,6 +454,8 @@ export function settingsForStorage(
     if (deployed.defaultMgmtChannels && sameJson(stored.defaultMgmtChannels, deployed.defaultMgmtChannels)) {
         delete stored.defaultMgmtChannels;
     }
+    if (deployed.cadUtcOffset && stored.cadUtcOffset === deployed.cadUtcOffset) stored.cadUtcOffset = '';
+    if (deployed.eventIcons && sameJson(stored.eventIcons, deployed.eventIcons)) delete stored.eventIcons;
 
     return stored;
 }
@@ -472,6 +519,9 @@ export function parseStoredPluginSettings(raw: unknown): PluginSettings {
         defaults.defaultMgmtChannels = normalizeChannelNames(rec.defaultMgmtChannels);
     }
 
+    if (typeof rec.cadUtcOffset === 'string') defaults.cadUtcOffset = parseCadUtcOffset(rec.cadUtcOffset);
+    if ('eventIcons' in rec) defaults.eventIcons = parseEventIcons(rec.eventIcons);
+
     return defaults;
 }
 
@@ -484,7 +534,75 @@ function readStorage(): Storage | null {
     }
 }
 
+/** This browser's copy of the agency's shared settings DataSync (#53). */
+export const SHARED_SETTINGS_CACHE_KEY = 'incident-manager:shared-settings';
+
+export type SharedSettingsStorage = 'properties' | 'file';
+
+export interface SharedSettingsCache {
+    guid: string;
+    name: string;
+    /** Settings as stored on the DataSync (see sharedRecordFromSettings). */
+    record: Record<string, unknown>;
+    storage?: SharedSettingsStorage;
+    /** Owner token from creating the DataSync in this browser; sent on saves. */
+    ownerToken?: string;
+    /** When this browser last read or wrote the DataSync (ISO). */
+    syncedAt?: string;
+}
+
+export function parseSharedSettingsCache(raw: unknown): SharedSettingsCache | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const rec = raw as Record<string, unknown>;
+    if (typeof rec.guid !== 'string' || !rec.guid) return null;
+    const record = rec.record && typeof rec.record === 'object' && !Array.isArray(rec.record)
+        ? rec.record as Record<string, unknown>
+        : {};
+    return {
+        guid: rec.guid,
+        name: typeof rec.name === 'string' ? rec.name : rec.guid,
+        record,
+        storage: rec.storage === 'file' ? 'file' : rec.storage === 'properties' ? 'properties' : undefined,
+        ownerToken: typeof rec.ownerToken === 'string' && rec.ownerToken ? rec.ownerToken : undefined,
+        syncedAt: typeof rec.syncedAt === 'string' ? rec.syncedAt : undefined,
+    };
+}
+
+export function loadSharedSettingsCache(): SharedSettingsCache | null {
+    const storage = readStorage();
+    if (!storage) return null;
+    try {
+        const raw = storage.getItem(SHARED_SETTINGS_CACHE_KEY);
+        return raw ? parseSharedSettingsCache(JSON.parse(raw)) : null;
+    } catch {
+        return null;
+    }
+}
+
+export function saveSharedSettingsCache(cache: SharedSettingsCache | null): void {
+    const storage = readStorage();
+    if (!storage) return;
+    try {
+        if (cache) storage.setItem(SHARED_SETTINGS_CACHE_KEY, JSON.stringify(cache));
+        else storage.removeItem(SHARED_SETTINGS_CACHE_KEY);
+    } catch {
+        // quota / private mode
+    }
+}
+
+/**
+ * The settings in effect: the shared DataSync's when this browser is
+ * connected to one (its saved copy, so this works offline), else this
+ * browser's own saved settings.
+ */
 export function loadPluginSettings(): PluginSettings {
+    const shared = loadSharedSettingsCache();
+    if (shared) return applyDeploymentDefaults(shared.record);
+    return loadBrowserPluginSettings();
+}
+
+/** This browser's own saved settings, ignoring any shared DataSync. */
+export function loadBrowserPluginSettings(): PluginSettings {
     const storage = readStorage();
     if (!storage) return applyDeploymentDefaults(null);
     try {

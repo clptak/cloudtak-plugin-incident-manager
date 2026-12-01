@@ -26,6 +26,7 @@ horizontal **Main / Task / Dashboard** tabs.
   rings → mission features over CoT), Search Urgency, Search Scenarios, Risk
   Assessment (Objectives/Strategies/Tactics), Incident POST (patrol report .md).
 - **Dashboard** — sortable combined log table for the active mission.
+- **Shared Settings** — one set of agency settings for the whole team, kept on a DataSync (see below).
 - CASIE / Task / Wrap Up — placeholders / report reuse, matching the source.
 
 ## Integration paths (all native, no core changes)
@@ -102,9 +103,32 @@ docker compose build cloudtak-api --no-cache
 docker compose up -d
 ```
 
+### Shared Settings (one set of settings for your whole team)
+
+Incident Manager has settings such as your agency name, subject types, aiding agencies, roster, default channels, CAD time offset and event symbols. Without Shared Settings, each of these is saved only in the browser where it was typed, so every person on every computer enters them again. Shared Settings saves them in one DataSync on your TAK Server, and everyone who can see that DataSync gets the same settings on any computer or phone.
+
+**Set it up once (one person):**
+
+1. Fill in the settings you want everyone to have in Incident Manager → **Settings**. They become the starting values.
+2. In the **Shared Settings** card at the top of Settings, pick the channels your team uses under **Share on channels**.
+3. Click **Create shared settings**.
+
+A DataSync named like *Example County SAR - Incident Manager Settings* is created. Nobody else has to do anything: the next time a team member opens Incident Manager, it finds that DataSync on their channels and uses it. The Shared Settings card shows which DataSync the settings come from.
+
+**Who can change them:** the person who created it is the **Owner** (green badge), and changes they make in Settings are saved for everyone. Everyone else is **Read-only** (grey badge) and sees the settings with the boxes greyed out.
+
+**Good to know:**
+
+- Each computer keeps a copy, so settings still work offline and catch up when the server can be reached again.
+- **Case File Folder** is not shared. It is about where files save on that computer.
+- Several agencies on one TAK Server: each creates its own on its own channels, and people only see the one on their channels. Someone who can see two picks one in the card.
+- To stop sharing, delete the DataSync in TAK. Everyone goes back to the settings saved in their own browser.
+- When shared, the settings win over `config.local.ts` (below). A setting the shared DataSync does not have still falls back to `config.local.ts`.
+- For troubleshooting: Incident Manager finds the DataSync by the keyword `im-settings`, not by its name, so renaming it is fine. On TAK Server 5.9+ each setting is stored as a Mission Property; older servers get an `incident-manager-settings.json` file on the DataSync.
+
 ### Deployment settings (`config.local.ts`)
 
-Shared settings for this CloudTAK go in `config.local.ts` in the plugin folder. They are compiled into the web bundle when the image is built. Without the file, the plugin uses its built-in defaults. Each user can still override most values in the plugin's Settings tab; those overrides are saved in that user's browser and a rebuild does not change them.
+Shared settings for this CloudTAK go in `config.local.ts` in the plugin folder. They are compiled into the web bundle when the image is built. Without the file, the plugin uses its built-in defaults. Each user can still override most values in the plugin's Settings tab; those overrides are saved in that user's browser and a rebuild does not change them. With [Shared Settings](#shared-settings-one-set-of-settings-for-your-whole-team), the shared values replace those browser overrides for everyone.
 
 `config.local.ts` and `deployment/` are gitignored and never committed, so `git pull` leaves them alone. A fresh clone does not have them, and neither does a plugin folder that an update script deletes and re-copies.
 

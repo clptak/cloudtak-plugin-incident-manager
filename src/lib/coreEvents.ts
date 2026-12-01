@@ -36,7 +36,7 @@ import {
 } from '../domain/coreEvent.ts';
 import type { OpPeriodRegistryEntry } from '../domain/entities.ts';
 import { upsertRegistryEntry } from '../domain/registry.ts';
-import { loadDeploymentBundle } from './deploymentDefaults.ts';
+import { loadPluginSettings } from './pluginSettings.ts';
 import { schemaIppLatLng } from './defaultIpp.ts';
 import { loadSchemaSubscription, schemaMissionToken } from './incidentSubscription.ts';
 import { parseCadImport } from './mpsParser.ts';
@@ -55,19 +55,12 @@ export interface IncidentEventLink {
 // ── deployment settings ─────────────────────────────────────────────────
 
 export function eventIconMap(): EventIconMap {
-    const { config, files } = loadDeploymentBundle();
-    const name = config.eventIconsFile?.trim();
-    if (!name || !files[name]) return EMPTY_ICON_MAP;
-    try {
-        return eventIconMapFromValue(JSON.parse(files[name]));
-    } catch {
-        return EMPTY_ICON_MAP;
-    }
+    const icons = loadPluginSettings().eventIcons;
+    return icons ? eventIconMapFromValue(icons) : EMPTY_ICON_MAP;
 }
 
 function cadUtcOffset(): string {
-    const offset = loadDeploymentBundle().config.cadUtcOffset?.trim();
-    return offset && /^[+-]\d{2}:\d{2}$/.test(offset) ? offset : DEFAULT_CAD_UTC_OFFSET;
+    return loadPluginSettings().cadUtcOffset || DEFAULT_CAD_UTC_OFFSET;
 }
 
 // ── raw API ─────────────────────────────────────────────────────────────
