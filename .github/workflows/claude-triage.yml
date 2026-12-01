@@ -84,8 +84,8 @@ jobs:
             post a short comment asking for the missing details.
           show_full_output: true
           claude_args: |
-            --permission-mode default
+            --permission-mode acceptEdits
             --max-turns 30
             --add-dir /tmp
-            --allowedTools "Read,Glob,Grep,Write(//tmp/**),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh label list:*),Bash(gh search issues:*)"
-            --disallowedTools "Edit,Bash(git push:*),Bash(gh pr:*),Bash(gh issue edit:*),Bash(gh issue close:*)"
+            --allowedTools "Read,Glob,Grep,Write,Edit(//tmp/**),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh label list:*),Bash(gh search issues:*)"
+            --disallowedTools "Bash(git push:*),Bash(gh pr:*),Bash(gh issue edit:*),Bash(gh issue close:*)"
