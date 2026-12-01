@@ -81,7 +81,7 @@
 
                 <IncidentChangedBanner
                     class='flex-shrink-0'
-                    @reload='screenNonce++'
+                    @reload='reloadScreens'
                 />
 
                 <div
@@ -96,34 +96,47 @@
                         v-if='activeKey === "organization"'
                         class='h-100 min-height-0'
                     />
-                    <div v-else>
-                        <CreateOpenPane v-if='activeKey === "create-open"' />
-                        <SettingsPane v-else-if='activeKey === "settings"' />
-                        <div v-else-if='activeKey === "dashboard"'>
-                            <h3 class='mb-2'>
-                                Dashboard
-                            </h3>
-                            <p class='text-muted mb-0'>
-                                Coming soon.
-                            </p>
-                        </div>
-                        <DashboardTab
-                            v-else-if='activeKey === "incident-summary"'
-                            view='summary'
-                        />
-                        <DashboardTab
-                            v-else-if='activeKey === "logs"'
-                            view='logs'
-                        />
-                        <TaskTab v-else-if='activeKey === "task"' />
-                        <ClueLog v-else-if='activeKey === "clues"' />
-                        <CasiePane v-else-if='activeKey === "casie"' />
-                        <ResourcesTab v-else-if='activeKey === "resources"' />
-                        <WrapUpPane v-else-if='activeKey === "generate-closing-package"' />
-                        <LoggerPane
-                            v-else
-                            :sub='activeKey'
-                        />
+                    <!--
+                        v-show, not v-else, so the KeepAlive (and the screens with
+                        unsaved typing it holds, #54) outlives a visit to Personnel.
+                    -->
+                    <div
+                        v-show='activeKey !== "organization"'
+                        @input.capture='markEdited'
+                        @change.capture='markEdited'
+                    >
+                        <KeepAlive :include='topKeepAliveNames'>
+                            <CreateOpenPane v-if='activeKey === "create-open"' />
+                            <SettingsPane v-else-if='activeKey === "settings"' />
+                            <div v-else-if='activeKey === "dashboard"'>
+                                <h3 class='mb-2'>
+                                    Dashboard
+                                </h3>
+                                <p class='text-muted mb-0'>
+                                    Coming soon.
+                                </p>
+                            </div>
+                            <DashboardTab
+                                v-else-if='activeKey === "incident-summary"'
+                                key='summary'
+                                view='summary'
+                            />
+                            <DashboardTab
+                                v-else-if='activeKey === "logs"'
+                                key='logs'
+                                view='logs'
+                            />
+                            <TaskTab v-else-if='activeKey === "task"' />
+                            <ClueLog v-else-if='activeKey === "clues"' />
+                            <CasiePane v-else-if='activeKey === "casie"' />
+                            <ResourcesTab v-else-if='activeKey === "resources"' />
+                            <WrapUpPane v-else-if='activeKey === "generate-closing-package"' />
+                            <LoggerPane
+                                v-else-if='activeKey !== "organization"'
+                                :sub='activeKey'
+                                :keep-alive='loggerKeepAliveNames'
+                            />
+                        </KeepAlive>
                     </div>
                 </div>
             </div>
@@ -147,6 +160,7 @@ import {
     sectionKeyForNavItem,
 } from '../lib/incidentNav.ts';
 import { useIncident } from '../composables/useIncident.ts';
+import { loggerKeepAlive, topKeepAlive } from '../lib/screenKeepAlive.ts';
 
 const CreateOpenPane = defineAsyncComponent(() => import('./panes/CreateOpenPane.vue'));
 const SettingsPane = defineAsyncComponent(() => import('./panes/SettingsPane.vue'));
@@ -161,6 +175,27 @@ const ResourcesTab = defineAsyncComponent(() => import('./panes/ResourcesTab.vue
 
 /** Bumped by the banner's Reload to remount the open screen with fresh data. */
 const screenNonce = ref(0);
+
+/**
+ * Nav keys of the screens the user has typed into (#54). Those stay alive
+ * when the user moves to another screen, so the typing is still there when
+ * they come back; untouched screens are rebuilt with fresh data each visit.
+ * Cleared when the incident changes or the banner reloads the screens.
+ */
+const editedScreens = ref<Set<string>>(new Set());
+const topKeepAliveNames = computed(() => topKeepAlive(editedScreens.value));
+const loggerKeepAliveNames = computed(() => loggerKeepAlive(editedScreens.value));
+
+function markEdited(): void {
+    const key = activeKey.value;
+    if (editedScreens.value.has(key)) return;
+    editedScreens.value = new Set([...editedScreens.value, key]);
+}
+
+function reloadScreens(): void {
+    editedScreens.value = new Set();
+    screenNonce.value++;
+}
 
 const SESSION_NAV_SECTIONS_KEY = 'incident-manager:nav-sections-expanded';
 
@@ -231,6 +266,10 @@ const activeNavLabel = computed(() => {
 watch(sectionExpanded, (state) => {
     saveSectionExpandedToSession(state);
 }, { deep: true });
+
+watch(() => activeMission.value?.guid, () => {
+    editedScreens.value = new Set();
+});
 
 watch(activeKey, (key) => {
     expandSectionForActiveKey(key);
