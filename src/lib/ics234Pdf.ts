@@ -11,6 +11,7 @@ import {
 import { formatDatetimeForPdf } from './ics234Datetime.ts';
 import { toPdfWinAnsiText } from './pdfWinAnsiText.ts';
 import { localDateString } from './localTime.ts';
+import { loadTemplateBytes as readTemplate } from './templateLoader.ts';
 
 export interface Ics234Header {
     incidentName: string;
@@ -97,10 +98,7 @@ let templateBytesPromise: Promise<ArrayBuffer> | null = null;
 
 function loadTemplateBytes(): Promise<ArrayBuffer> {
     if (!templateBytesPromise) {
-        templateBytesPromise = fetch(templateUrl).then((res) => {
-            if (!res.ok) throw new Error(`Could not load ICS 234 template (${res.status})`);
-            return res.arrayBuffer();
-        });
+        templateBytesPromise = readTemplate(templateUrl, 'ICS 234');
     }
     return templateBytesPromise;
 }
