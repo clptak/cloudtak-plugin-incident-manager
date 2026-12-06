@@ -72,12 +72,6 @@ await build({
                 if (hosts.shims[name]) return shim(hosts.shims[name]);
                 if (hosts.pure[name]) return path.join(app, 'src', hosts.pure[name]);
                 this.error(`src/host/${name}.ts has no stand-in: add it to bundle/hosts.json`);
-            },
-            transform(code, id) {
-                if (!/\/src\/lib\/\w*Pdf\.ts$/.test(id) || !code.includes('.pdf?url')) return null;
-                const out = code.replace(/\bfetch\((?=templateUrl|TEMPLATE_URLS)/g, '__assetFetch(');
-                if (out === code) this.error(`No template fetch found in ${id}`);
-                return { code: `import { assetFetch as __assetFetch } from ${JSON.stringify(shim('asset-fetch.ts'))};\n${out}`, map: null };
             }
         },
         {
