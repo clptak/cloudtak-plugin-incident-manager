@@ -21,3 +21,6 @@ scripts/phase0-spike.mjs
 config.local.ts
 deployment/*
 graphify-out/
+
+# Runtime bundle build output
+dist/

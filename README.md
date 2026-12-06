@@ -229,6 +229,8 @@ To update, change the pinned tag/commit in `WEB_PLUGINS`, rebuild the web/API se
 | UI looks unchanged after rebuild | Browser cache | Hard refresh (Ctrl+Shift+R / Cmd+Shift+R) |
 | Deployment settings missing after a rebuild | `config.local.ts` was not in the plugin folder when the image was built | Run `scripts/vps-update.sh --rebuild`; it restores the file from its last backup and checks the running image |
 
+Loading the plugin as an uploaded runtime bundle is experimental; see [bundle/README.md](bundle/README.md).
+
 ## Optional integrations
 
 - **Caltopo**: The “Create Caltopo map” checkbox calls a runtime provider published by a separate plugin (via `window.__cloudtakCaltopo`). If that provider is not installed/enabled, Caltopo creation is skipped.

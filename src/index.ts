@@ -18,7 +18,7 @@ const IncidentManagerPane = defineAsyncComponent(
     () => import('./components/IncidentManagerPane.vue')
 );
 
-const ROUTE_NAME = 'home-menu-incident-manager';
+export const ROUTE_NAME = 'home-menu-incident-manager';
 
 export default class IncidentManagerPlugin implements PluginInstance {
     constructor(private api: PluginAPI) {}
