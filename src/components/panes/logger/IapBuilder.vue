@@ -75,6 +75,29 @@
                         Re-pull from incident
                     </button>
                     <button
+                        class='btn btn-outline-secondary btn-sm'
+                        :disabled='busy'
+                        title='Fill empty parts of this IAP from a saved template file'
+                        @click='templateInput?.click()'
+                    >
+                        Import template
+                    </button>
+                    <button
+                        class='btn btn-outline-secondary btn-sm'
+                        :disabled='busy'
+                        title='Save the standing parts of this IAP (objectives, comms, medical, safety) as a template file'
+                        @click='onSaveTemplate'
+                    >
+                        Save as template
+                    </button>
+                    <input
+                        ref='templateInput'
+                        type='file'
+                        accept='.json,application/json'
+                        class='d-none'
+                        @change='onTemplateChosen'
+                    >
+                    <button
                         class='btn btn-primary btn-sm'
                         :disabled='busy'
                         @click='onSave'
@@ -95,6 +118,53 @@
                         Close
                     </button>
                 </div>
+            </div>
+
+            <div
+                v-if='pendingTemplate'
+                class='border rounded p-2 mb-3 small'
+            >
+                <div class='fw-bold'>
+                    Template{{ pendingTemplate.template.name ? `: ${pendingTemplate.template.name}` : '' }}
+                </div>
+                <div class='text-muted mb-1'>
+                    <template v-if='pendingTemplate.template.reviewedOn'>
+                        Last reviewed {{ pendingTemplate.template.reviewedOn }}. Check hospitals,
+                        channels and phone numbers are still right.
+                    </template>
+                    <template v-else>
+                        No review date. Check hospitals, channels and phone numbers are still right.
+                    </template>
+                </div>
+                <template v-if='pendingTemplate.changes.length'>
+                    <div>Applying will add, and will not replace anything already filled in:</div>
+                    <ul class='mb-2'>
+                        <li
+                            v-for='line in pendingTemplate.changes'
+                            :key='line'
+                        >
+                            {{ line }}
+                        </li>
+                    </ul>
+                    <button
+                        class='btn btn-primary btn-sm me-2'
+                        @click='onApplyTemplate'
+                    >
+                        Apply template
+                    </button>
+                </template>
+                <div
+                    v-else
+                    class='mb-2'
+                >
+                    This IAP already has everything the template holds. Nothing to add.
+                </div>
+                <button
+                    class='btn btn-link btn-sm'
+                    @click='pendingTemplate = null'
+                >
+                    Cancel
+                </button>
             </div>
 
             <!-- Header / 202 -->
@@ -794,6 +864,9 @@ import {
 import { buildIapPdf, saveIapPdf } from '../../../lib/iapPdf.ts';
 import { useStoredFlag } from '../../../composables/useStoredFlag.ts';
 import { buildIapMaps } from '../../../lib/iapMaps.ts';
+import { applyTemplate, parseTemplate, templateFromPlan, type IapTemplate } from '../../../lib/iapTemplate.ts';
+import { localDateString } from '../../../lib/localTime.ts';
+import { safeMissionFilename } from '../../../lib/missionUpload.ts';
 import {
     blankAircraftRow,
     blankCommsListRow,
@@ -950,6 +1023,50 @@ async function onSave(): Promise<void> {
     } finally {
         busy.value = false;
     }
+}
+
+const templateInput = ref<HTMLInputElement | null>(null);
+const pendingTemplate = ref<{ template: IapTemplate; changes: string[] } | null>(null);
+
+async function onTemplateChosen(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    pendingTemplate.value = null;
+    error.value = ''; notice.value = '';
+    if (!file || !plan.value) return;
+    const parsed = parseTemplate(await file.text());
+    if ('error' in parsed) {
+        error.value = parsed.error;
+        return;
+    }
+    pendingTemplate.value = {
+        template: parsed.template,
+        changes: applyTemplate(plan.value, parsed.template).changes,
+    };
+}
+
+function onApplyTemplate(): void {
+    if (!plan.value || !pendingTemplate.value) return;
+    plan.value = applyTemplate(plan.value, pendingTemplate.value.template).plan;
+    notice.value = 'Template applied. Review the IAP, then save.';
+    pendingTemplate.value = null;
+}
+
+function onSaveTemplate(): void {
+    if (!plan.value) return;
+    const name = window.prompt('Name for this template', ctx.value.incidentName || '');
+    if (name === null) return;
+    const template = templateFromPlan(plan.value, name, localDateString());
+    const blob = new Blob([JSON.stringify(template, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${safeMissionFilename(name || 'iap')}-iap-template.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
 }
 
 /** Discard edits and rebuild from current incident data. */
