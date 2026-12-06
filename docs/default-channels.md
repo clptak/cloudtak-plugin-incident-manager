@@ -1,6 +1,6 @@
 # Default channels
 
-Create Mission can pre-select **Field Channels** and **Management Channels**.
+Create Incident (DataSync) can pre-select **Field Channels** and **Management Channels**.
 The incident event from a pasted CAD call
 ([ADR-004](decisions/ADR-004-incident-core-events.md)) goes to the Management
 Channels. With a default set, **Create event only** works right after pasting,

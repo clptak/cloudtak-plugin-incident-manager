@@ -273,7 +273,7 @@
                 </template>
 
                 <p class='text-muted small mb-3'>
-                    Pre-selected on Create Mission. You can still add or remove channels for each incident.
+                    Pre-selected when creating an incident. You can still add or remove channels for each incident.
                     The incident event from a pasted CAD call goes to the Management Channels.
                 </p>
                 <div
@@ -1147,7 +1147,7 @@
                 </template>
 
                 <p class='text-muted small mb-3'>
-                    The types offered on Create Mission, in this order: drag a type by its handle
+                    The types offered when creating an incident, in this order: drag a type by its handle
                     to move it. For each, choose what the
                     incident gets: <strong>Search tools</strong> (urgency, scenarios, lost person
                     behavior, segmentation, consensus, CASIE, clues), a <strong>Subject profile</strong>

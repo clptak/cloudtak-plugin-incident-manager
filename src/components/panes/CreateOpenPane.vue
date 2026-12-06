@@ -16,7 +16,7 @@
             @keydown.space.prevent='toggleCard("create")'
         >
             <p class='text-uppercase text-white-50 small mb-0'>
-                Create Mission
+                Create Incident (DataSync)
             </p>
             <IconChevronDown
                 class='ms-auto transition-transform text-white-50 rotate-180'
@@ -42,7 +42,7 @@
                     @keydown.space.prevent='toggleCard("create")'
                 >
                     <p class='text-uppercase text-white-50 small mb-0'>
-                        Create Mission
+                        Create Incident (DataSync)
                     </p>
                     <IconChevronDown
                         class='ms-auto transition-transform text-white-50'
@@ -535,7 +535,7 @@
             @keydown.space.prevent='toggleCard("open")'
         >
             <p class='text-uppercase text-white-50 small mb-0'>
-                Open Existing Mission
+                Open Existing Incident (DataSync)
             </p>
             <IconChevronDown
                 class='ms-auto transition-transform text-white-50 rotate-180'
@@ -561,7 +561,7 @@
                     @keydown.space.prevent='toggleCard("open")'
                 >
                     <p class='text-uppercase text-white-50 small mb-0'>
-                        Open Existing Mission
+                        Open Existing Incident (DataSync)
                     </p>
                     <IconChevronDown
                         class='ms-auto transition-transform text-white-50'
