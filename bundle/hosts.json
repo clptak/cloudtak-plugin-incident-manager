@@ -1,0 +1,24 @@
+{
+    "shims": {
+        "std": "std.ts",
+        "map-store": "stores.ts",
+        "app-store": "stores.ts",
+        "float-store": "stores.ts",
+        "pinia": "stores.ts",
+        "subscription": "subscription.ts",
+        "cot": "cot.ts",
+        "overlay": "overlay.ts",
+        "kv": "kv.ts",
+        "profile": "profile.ts",
+        "mission-template-logs": "mission-template-logs.ts",
+        "database": "database.ts",
+        "preferences": "preferences.ts",
+        "group-select": "GroupSelect.vue",
+        "floating-pane": "FloatingPane.vue"
+    },
+    "pure": {
+        "events": "utils/events.ts",
+        "coordinate-format": "utils/coordinateFormat.ts"
+    },
+    "typeOnly": ["types"]
+}

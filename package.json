@@ -7,7 +7,9 @@
   "scripts": {
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "test": "node --experimental-strip-types --test 'src/domain/*.test.ts' 'src/lib/*.test.ts'",
-    "changelog": "node scripts/changelog.mjs"
+    "changelog": "node scripts/changelog.mjs",
+    "bundle": "node bundle/build.mjs",
+    "bundle:check": "node bundle/check.mjs"
   },
   "peerDependencies": {
     "@tabler/icons-vue": "^3.0.0",

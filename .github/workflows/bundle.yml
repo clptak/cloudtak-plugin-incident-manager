@@ -1,0 +1,61 @@
+# Builds the experimental runtime bundle from the release source and checks
+# that it loads (#59). Runs for every version tag, or by hand from the Actions
+# tab. The archive is kept as a workflow artifact for 14 days; it is not
+# attached to the GitHub release.
+name: Runtime bundle
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The CloudTAK release the bundle is built and checked against
+  CLOUDTAK_REF: v14.7.0
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: plugin
+
+      - uses: actions/checkout@v4
+        with:
+          repository: dfpc-coe/CloudTAK
+          ref: ${{ env.CLOUDTAK_REF }}
+          path: CloudTAK
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install CloudTAK web dependencies
+        working-directory: CloudTAK/app
+        run: npm ci
+
+      - name: Install CloudTAK API dependencies (upload validator)
+        working-directory: CloudTAK/api
+        run: npm ci
+
+      - name: Build the bundle
+        working-directory: plugin
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then export BUNDLE_VERSION="${GITHUB_REF_NAME#v}"; fi
+          CLOUDTAK_DIR="$GITHUB_WORKSPACE/CloudTAK" npm run bundle
+
+      - name: Check the bundle
+        working-directory: plugin
+        run: CLOUDTAK_DIR="$GITHUB_WORKSPACE/CloudTAK" npm run bundle:check
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: incident-manager-bundle
+          path: plugin/dist/bundle/*.tar.gz
+          retention-days: 14
+          if-no-files-found: error
