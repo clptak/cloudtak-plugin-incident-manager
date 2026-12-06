@@ -159,6 +159,7 @@ import {
     NAV_SECTIONS,
     sectionKeyForNavItem,
 } from '../lib/incidentNav.ts';
+import { loadSectionChoices, saveSectionChoices, sectionExpandedState } from '../lib/navSectionState.ts';
 import { useIncident } from '../composables/useIncident.ts';
 import { loggerKeepAlive, topKeepAlive } from '../lib/screenKeepAlive.ts';
 
@@ -197,38 +198,7 @@ function reloadScreens(): void {
     screenNonce.value++;
 }
 
-const SESSION_NAV_SECTIONS_KEY = 'incident-manager:nav-sections-expanded';
-
-const DEFAULT_SECTION_EXPANDED: Record<string, boolean> = Object.fromEntries(
-    NAV_SECTIONS.map((section) => [section.key, true]),
-);
-
-function loadSectionExpandedFromSession(): Record<string, boolean> {
-    const merged = { ...DEFAULT_SECTION_EXPANDED };
-    try {
-        const raw = sessionStorage.getItem(SESSION_NAV_SECTIONS_KEY);
-        if (!raw) return merged;
-        const parsed: unknown = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object') return merged;
-        for (const section of NAV_SECTIONS) {
-            const value = (parsed as Record<string, unknown>)[section.key];
-            if (typeof value === 'boolean') {
-                merged[section.key] = value;
-            }
-        }
-    } catch {
-        // ignore corrupt session data
-    }
-    return merged;
-}
-
-function saveSectionExpandedToSession(state: Record<string, boolean>): void {
-    try {
-        sessionStorage.setItem(SESSION_NAV_SECTIONS_KEY, JSON.stringify(state));
-    } catch {
-        // ignore quota / private-mode errors
-    }
-}
+const SECTION_KEYS = NAV_SECTIONS.map((section) => section.key);
 
 const {
     activeKey,
@@ -238,24 +208,29 @@ const {
     restoreActiveMissionOnMap,
 } = useIncident();
 
-const sectionExpanded = ref(loadSectionExpandedFromSession());
+/** Left-nav sections (#48): the user's header clicks, remembered per incident. */
+const incidentId = computed(() => activeMission.value?.guid ?? '');
+const sectionChoices = ref(loadSectionChoices(incidentId.value));
+/** Sections open only because the user went to a screen inside them; not saved. */
+const openedForScreen = ref<string[]>([]);
+const sectionExpanded = computed(
+    () => sectionExpandedState(SECTION_KEYS, sectionChoices.value, openedForScreen.value),
+);
+
 /** The narrow-width slide-out nav (#51). */
 const navOpen = ref(false);
 
 function toggleSection(key: string): void {
-    sectionExpanded.value = {
-        ...sectionExpanded.value,
-        [key]: !sectionExpanded.value[key],
-    };
+    const expanded = !sectionExpanded.value[key];
+    openedForScreen.value = openedForScreen.value.filter((entry) => entry !== key);
+    sectionChoices.value = { ...sectionChoices.value, [key]: expanded };
+    saveSectionChoices(incidentId.value, sectionChoices.value);
 }
 
 function expandSectionForActiveKey(key: string): void {
     const sectionKey = sectionKeyForNavItem(key);
-    if (!sectionKey || sectionExpanded.value[sectionKey] !== false) return;
-    sectionExpanded.value = {
-        ...sectionExpanded.value,
-        [sectionKey]: true,
-    };
+    if (!sectionKey || sectionExpanded.value[sectionKey]) return;
+    openedForScreen.value = [...openedForScreen.value, sectionKey];
 }
 
 const activeNavLabel = computed(() => {
@@ -263,9 +238,11 @@ const activeNavLabel = computed(() => {
     return item?.label ?? 'Open Incident';
 });
 
-watch(sectionExpanded, (state) => {
-    saveSectionExpandedToSession(state);
-}, { deep: true });
+watch(incidentId, (id) => {
+    sectionChoices.value = loadSectionChoices(id);
+    openedForScreen.value = [];
+    expandSectionForActiveKey(activeKey.value);
+});
 
 watch(() => activeMission.value?.guid, () => {
     editedScreens.value = new Set();
