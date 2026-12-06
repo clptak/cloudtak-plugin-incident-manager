@@ -1,0 +1,190 @@
+/**
+ * IAP templates (ADR-005): the standing parts of an IAP saved as a file, so a
+ * regular event can start from last time instead of retyping them. A template
+ * fills the plan the IMT is editing without ever replacing what is there:
+ * lists get the template's missing items, and single fields are filled only
+ * when empty. Nothing here touches the network or CloudTAK, so a bundle and
+ * the built-in plugin behave the same.
+ */
+import type { IapCommsRow, IapMedical, IapPlan } from './iapPlanPersistence.ts';
+
+export const TEMPLATE_SCHEMA_VERSION = 1;
+
+/** Past this a file is not a template; it keeps a bad file from locking the page. */
+export const MAX_TEMPLATE_CHARS = 500_000;
+
+export interface IapTemplate {
+    kind: 'template';
+    schemaVersion: number;
+    name: string;
+    /** YYYY-MM-DD the standing facts were last checked (hospitals, channels). */
+    reviewedOn: string;
+    base: {
+        objectives: string[];
+        commandEmphasis: string;
+        situationalAwareness: string;
+        comms: IapCommsRow[];
+        commsSpecialInstructions: string;
+        medical: IapMedical;
+        safetyMessage: string;
+        siteSafetyRequired: 'yes' | 'no' | '';
+        siteSafetyLocation: string;
+    };
+}
+
+function str(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+function strList(value: unknown): string[] {
+    return Array.isArray(value)
+        ? value.filter((v): v is string => typeof v === 'string').map((v) => v.trim()).filter(Boolean)
+        : [];
+}
+
+function commsRows(value: unknown): IapCommsRow[] {
+    if (!Array.isArray(value)) return [];
+    return value
+        .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object' && !Array.isArray(r))
+        .map((r) => ({
+            zone: str(r.zone), ch: str(r.ch), func: str(r.func),
+            channelName: str(r.channelName), assignment: str(r.assignment),
+            rxFreq: str(r.rxFreq), rxTone: str(r.rxTone),
+            txFreq: str(r.txFreq), txTone: str(r.txTone),
+            mode: str(r.mode), remarks: str(r.remarks),
+        }))
+        .filter((row) => Object.values(row).some(Boolean));
+}
+
+function record(value: unknown): Record<string, unknown> {
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+/** The text of a template file as a clean template, or why it cannot be used. */
+export function parseTemplate(text: string): { template: IapTemplate } | { error: string } {
+    if (text.length > MAX_TEMPLATE_CHARS) return { error: 'That file is too large to be a template.' };
+    let raw: unknown;
+    try {
+        raw = JSON.parse(text);
+    } catch {
+        return { error: 'That file is not valid JSON.' };
+    }
+    const rec = record(raw);
+    if (rec.kind !== 'template') return { error: 'That file is not an IAP template.' };
+    if (rec.schemaVersion !== TEMPLATE_SCHEMA_VERSION) {
+        return { error: `This template uses version ${String(rec.schemaVersion)}; this Incident Manager reads version ${TEMPLATE_SCHEMA_VERSION}.` };
+    }
+    const base = record(rec.base);
+    const medical = record(base.medical);
+    const safety = str(base.siteSafetyRequired);
+    return {
+        template: {
+            kind: 'template',
+            schemaVersion: TEMPLATE_SCHEMA_VERSION,
+            name: str(rec.name),
+            reviewedOn: str(rec.reviewedOn),
+            base: {
+                objectives: strList(base.objectives),
+                commandEmphasis: str(base.commandEmphasis),
+                situationalAwareness: str(base.situationalAwareness),
+                comms: commsRows(base.comms),
+                commsSpecialInstructions: str(base.commsSpecialInstructions),
+                medical: {
+                    aidStations: str(medical.aidStations),
+                    transportation: str(medical.transportation),
+                    hospitals: str(medical.hospitals),
+                    emergencyProcedures: str(medical.emergencyProcedures),
+                },
+                safetyMessage: str(base.safetyMessage),
+                siteSafetyRequired: safety === 'yes' || safety === 'no' ? safety : '',
+                siteSafetyLocation: str(base.siteSafetyLocation),
+            },
+        },
+    };
+}
+
+/** A template holding the standing parts of this plan, to save as a file. */
+export function templateFromPlan(plan: IapPlan, name: string, reviewedOn: string): IapTemplate {
+    return {
+        kind: 'template',
+        schemaVersion: TEMPLATE_SCHEMA_VERSION,
+        name: name.trim(),
+        reviewedOn,
+        base: {
+            objectives: plan.objectives.map((o) => o.trim()).filter(Boolean),
+            commandEmphasis: plan.commandEmphasis.trim(),
+            situationalAwareness: plan.situationalAwareness.trim(),
+            comms: plan.comms.map((row) => ({ ...row })),
+            commsSpecialInstructions: plan.commsSpecialInstructions.trim(),
+            medical: { ...plan.medical },
+            safetyMessage: plan.safetyMessage.trim(),
+            siteSafetyRequired: plan.siteSafetyRequired,
+            siteSafetyLocation: plan.siteSafetyLocation.trim(),
+        },
+    };
+}
+
+function sameRow(a: IapCommsRow, b: IapCommsRow): boolean {
+    return a.zone === b.zone && a.ch === b.ch && a.func === b.func && a.channelName === b.channelName
+        && a.rxFreq === b.rxFreq && a.txFreq === b.txFreq;
+}
+
+export interface TemplateApplication {
+    /** The plan with the template merged in; the input plan is not changed. */
+    plan: IapPlan;
+    /** One line per thing added, for the preview. Empty when nothing would change. */
+    changes: string[];
+}
+
+/** Merge a template into a plan: add what is missing, replace nothing. */
+export function applyTemplate(plan: IapPlan, template: IapTemplate): TemplateApplication {
+    const next: IapPlan = {
+        ...plan,
+        objectives: [...plan.objectives],
+        comms: plan.comms.map((row) => ({ ...row })),
+        medical: { ...plan.medical },
+    };
+    const changes: string[] = [];
+    const { base } = template;
+
+    const newObjectives = base.objectives.filter((o) => !next.objectives.some((have) => have.trim() === o));
+    if (newObjectives.length) {
+        next.objectives.push(...newObjectives);
+        changes.push(`${newObjectives.length} objective${newObjectives.length === 1 ? '' : 's'} (ICS 202)`);
+    }
+
+    const newComms = base.comms.filter((row) => !next.comms.some((have) => sameRow(have, row)));
+    if (newComms.length) {
+        next.comms.push(...newComms);
+        changes.push(`${newComms.length} communications row${newComms.length === 1 ? '' : 's'} (ICS 205)`);
+    }
+
+    const fill = <K extends 'commandEmphasis' | 'situationalAwareness' | 'commsSpecialInstructions' | 'safetyMessage' | 'siteSafetyLocation'>(
+        key: K, label: string,
+    ): void => {
+        if (!base[key] || next[key].trim()) return;
+        next[key] = base[key];
+        changes.push(label);
+    };
+    fill('commandEmphasis', 'Command emphasis (ICS 202)');
+    fill('situationalAwareness', 'Situational awareness (ICS 202)');
+    fill('commsSpecialInstructions', 'Communications special instructions (ICS 205)');
+    fill('safetyMessage', 'Safety message (ICS 208)');
+    fill('siteSafetyLocation', 'Site safety plan location (ICS 208)');
+    if (base.siteSafetyRequired && !next.siteSafetyRequired) {
+        next.siteSafetyRequired = base.siteSafetyRequired;
+        changes.push('Site safety plan required (ICS 208)');
+    }
+
+    const medicalLabels: Record<keyof IapMedical, string> = {
+        aidStations: 'Aid stations', transportation: 'Transportation',
+        hospitals: 'Hospitals', emergencyProcedures: 'Emergency procedures',
+    };
+    for (const key of Object.keys(medicalLabels) as (keyof IapMedical)[]) {
+        if (!base.medical[key] || next.medical[key].trim()) continue;
+        next.medical[key] = base.medical[key];
+        changes.push(`${medicalLabels[key]} (ICS 206)`);
+    }
+
+    return { plan: next, changes };
+}
