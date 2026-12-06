@@ -1,13 +1,13 @@
 import { computed, ref, watch } from 'vue';
 import { useMapStore } from '../host/map-store.ts';
 import OverlayManager from '../host/overlay.ts';
-import Subscription from '../host/subscription.ts';
 import {
     parseIncidentTypeFromRecord,
     SEARCH_ONLY_NAV_KEYS,
 } from '../lib/incidentType.ts';
 import { incidentTypeFor } from './usePluginSettings.ts';
 import { resolveIncidentTypeFromFamily } from '../lib/incidentTypeResolve.ts';
+import { loadSubscription } from '../lib/offline.ts';
 
 /**
  * Shared, app-wide state for the Incident Manager plugin.
@@ -321,7 +321,7 @@ export function useIncident() {
             parsedType = parseIncidentTypeFromRecord(sub);
             if (!parsedType) {
                 try {
-                    const loaded = await Subscription.load(m.guid, {
+                    const loaded = await loadSubscription(m.guid, {
                         missiontoken: (nextToken ?? m.token) || undefined,
                         reload: false,
                     });

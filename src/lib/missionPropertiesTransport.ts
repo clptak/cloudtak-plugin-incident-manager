@@ -6,8 +6,10 @@
 import { Preferences } from '../host/preferences.ts';
 import { stdurl } from '../host/std.ts';
 import type { PropertyTransport } from './missionProperties.ts';
+import { assertWritable } from './savedData.ts';
 
 export const cloudtakPropertyTransport: PropertyTransport = async (req) => {
+    if (req.method !== 'GET') assertWritable();
     const { value: token } = await Preferences.get({ key: 'token' });
     const url = stdurl(req.path);
     for (const [k, v] of Object.entries(req.query ?? {})) url.searchParams.set(k, v);

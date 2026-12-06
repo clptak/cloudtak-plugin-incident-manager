@@ -1,6 +1,5 @@
 /** ICS 201 Incident Briefing form model, mission-log persistence, and auto-fill. */
 
-import Subscription from '../host/subscription.ts';
 import {
     blankObjectiveRows,
     ensureStrategy,
@@ -44,6 +43,7 @@ import type { ResourceAssignment } from './resourceAssignments.ts';
 import { workAssignmentsFromSchema } from './workAssignmentPersistence.ts';
 import type { WorkAssignment } from './workAssignments.ts';
 import { legacyResourceNotes, refreshAutoNotes, resourceNotes } from './ics201ResourceNotes.ts';
+import { listLogs, loadSubscription } from './offline.ts';
 
 export const ICS201_KEYWORD = 'ics-201';
 export const RESOURCES_KEYWORD = 'resources';
@@ -920,12 +920,12 @@ export async function loadIcs201FromMission(
         missionToken,
     };
 
-    const sub = await Subscription.load(missionGuid, { missiontoken: missionToken || undefined, reload: false });
+    const sub = await loadSubscription(missionGuid, { missiontoken: missionToken || undefined, reload: false });
     // Dual-sync incidents keep planning logs (objectives, ICS-201, org) on the
     // mgmt sync and field logs on the main sync — merge for the full picture.
     const logs = schemaTarget.mgmt
         ? await listAllIncidentLogs(schemaTarget)
-        : await sub.log.list({ refresh: true });
+        : await listLogs(sub);
 
     const schemaSub = schemaTarget.mgmt ? await loadSchemaSubscription(schemaTarget) : sub;
     const { schema } = await loadMissionSchema(schemaSub);
@@ -1171,7 +1171,7 @@ export async function saveIcs201ToMission(
     missionToken?: string,
 ): Promise<string> {
     syncObjectivesSnapshot(form);
-    const sub = await Subscription.load(missionGuid, { missiontoken: missionToken || undefined, reload: false });
+    const sub = await loadSubscription(missionGuid, { missiontoken: missionToken || undefined, reload: false });
     const body = {
         dtg: new Date().toISOString(),
         content: serializeIcs201Form(form),

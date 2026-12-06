@@ -676,6 +676,7 @@ import {
 import { createFormFromEvent } from '../../domain/coreEvent.ts';
 import { availableDefaults } from '../../lib/channelDefaults.ts';
 import { localDateTimeLabel } from '../../lib/localTime.ts';
+import { assertWritable } from '../../lib/savedData.ts';
 
 const mapStore = useMapStore();
 const { setActiveMission, setDraftIncidentType, activeMission } = useIncident();
@@ -1198,6 +1199,7 @@ async function createMission(): Promise<void> {
         };
         body.defaultRole = 'MISSION_SUBSCRIBER';
 
+        assertWritable();
         const res = await server.POST('/api/marti/mission', { body });
         if (res.error) throw new Error(res.error.message);
 

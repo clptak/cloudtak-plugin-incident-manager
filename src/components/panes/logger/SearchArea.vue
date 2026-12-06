@@ -1137,6 +1137,7 @@ import { currentOpPeriod } from '../../../domain/registry.ts';
 import { publishIppToOp } from '../../../lib/opAssignmentPersistence.ts';
 import NavHelpButton from '../../NavHelpButton.vue';
 import { MPH_TO_KMH, SPEED_PRESETS, convertSpeedText, unitLabel, type SpeedUnit } from '../../../lib/wisarTravelTime.ts';
+import { listLogs } from '../../../lib/offline.ts';
 
 const SEARCH_AREA_KEYWORD = 'search-area';
 const SEARCH_AREA_FOLDER = 'Search Area';
@@ -1466,7 +1467,7 @@ async function loadAreas(sub?: LoadedSub): Promise<void> {
     loadingAreas.value = true;
     try {
         const s = sub ?? await loadSub();
-        const logs = await s.log.list({ refresh: true });
+        const logs = await listLogs(s);
         const kw = (keywords: string[] | undefined, prefix: string): string => {
             const t = keywords?.find((k) => k.startsWith(prefix));
             return t ? t.slice(prefix.length) : '';

@@ -79,6 +79,11 @@
                     </span>
                 </div>
 
+                <SavedDataBanner
+                    class='flex-shrink-0'
+                    @reload='reloadScreens'
+                />
+
                 <IncidentChangedBanner
                     class='flex-shrink-0'
                     @reload='reloadScreens'
@@ -152,6 +157,7 @@ import { IconMenu2 } from '@tabler/icons-vue';
 import IncidentNavList from './IncidentNavList.vue';
 import MissionRequiredModal from './MissionRequiredModal.vue';
 import IncidentChangedBanner from './IncidentChangedBanner.vue';
+import SavedDataBanner from './SavedDataBanner.vue';
 import './incidentSideNav.css';
 import './incidentModal.css';
 import {
@@ -161,6 +167,7 @@ import {
 } from '../lib/incidentNav.ts';
 import { loadSectionChoices, saveSectionChoices, sectionExpandedState } from '../lib/navSectionState.ts';
 import { useIncident } from '../composables/useIncident.ts';
+import { clearSaved } from '../lib/savedData.ts';
 import { loggerKeepAlive, topKeepAlive } from '../lib/screenKeepAlive.ts';
 
 const CreateOpenPane = defineAsyncComponent(() => import('./panes/CreateOpenPane.vue'));
@@ -194,6 +201,8 @@ function markEdited(): void {
 }
 
 function reloadScreens(): void {
+    // Every screen loads again, so saving is allowed again until one falls back.
+    clearSaved();
     editedScreens.value = new Set();
     screenNonce.value++;
 }

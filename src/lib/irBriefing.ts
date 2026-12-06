@@ -1,6 +1,5 @@
 /** IR Briefing form model and mission data loading. */
 
-import Subscription from '../host/subscription.ts';
 import { formatCoordPair } from '../host/coordinate-format.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import { parseCoordinates } from './coords.ts';
@@ -17,6 +16,7 @@ import {
     type SubjectForm,
 } from './subjectInfo.ts';
 import { resolveSubjects } from './subjectsPersistence.ts';
+import { listLogs, loadSubscription } from './offline.ts';
 
 export const DEFAULT_SAFETY_MESSAGE = [
     'Stay warm.',
@@ -195,8 +195,8 @@ export async function loadIrBriefingFromMission(
     const form = blankIrBriefingForm();
     const sources: IrBriefingSources = { ippLatLng: null, ippSource: '', ippText: '' };
 
-    const sub = await Subscription.load(missionGuid, { missiontoken: missionToken || undefined, reload: false });
-    const logs = await sub.log.list({ refresh: true });
+    const sub = await loadSubscription(missionGuid, { missiontoken: missionToken || undefined, reload: false });
+    const logs = await listLogs(sub);
 
     const schemaSub = activeMission?.mgmt ? await loadSchemaSubscription(activeMission) : sub;
     const { schema } = await loadMissionSchema(schemaSub);

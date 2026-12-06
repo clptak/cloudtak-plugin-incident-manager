@@ -832,7 +832,6 @@ import {
     type OpHistory,
     type Scenario,
 } from '../../domain/history.ts';
-import Subscription from '../../host/subscription.ts';
 import { flyToFeature } from '../../lib/flyToFeature.ts';
 import { schemaMission } from '../../lib/incidentSubscription.ts';
 import { deletePolygonFromMission, pushPolygonToMission } from '../../lib/missionFeatures.ts';
@@ -841,6 +840,7 @@ import { loadRollupInputs, saveScenarios, type RollupInputs } from '../../lib/ro
 import { expandSearchArea, splitSegmentFromPoa } from '../../lib/segmentSplit.ts';
 import { downloadWc3PeriodZip } from '../../lib/wc3Export.ts';
 import { computeRollup } from '../../domain/rollup.ts';
+import { loadSubscription } from '../../lib/offline.ts';
 
 const { activeMission, casieExpandRequested } = useIncident();
 
@@ -1275,7 +1275,7 @@ async function loadExpandCandidates(): Promise<void> {
         const seen = new Set<string>();
         for (const source of sources) {
             try {
-                const sub = await Subscription.load(source.guid, {
+                const sub = await loadSubscription(source.guid, {
                     missiontoken: source.token || undefined,
                     reload: false,
                 });

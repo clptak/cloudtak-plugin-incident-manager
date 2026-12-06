@@ -384,6 +384,7 @@ import {
     sameSegmentName,
     UNDRAWN_EXPLAINER,
 } from '../../../lib/declaredSegments.ts';
+import { loadSubscription } from '../../../lib/offline.ts';
 
 const SEGMENTS_FOLDER = 'Segments';
 
@@ -492,7 +493,7 @@ const declareNames = computed(() => {
 });
 
 async function loadSub(): Promise<Awaited<ReturnType<typeof Subscription.load>>> {
-    return Subscription.load(activeMission.value!.guid, {
+    return loadSubscription(activeMission.value!.guid, {
         missiontoken: missionAuthToken(activeMission.value!),
         // Avoid Subscription.refresh → layer.refresh during picker load;
         // feature.list({ refresh: true }) refreshes CoTs only.

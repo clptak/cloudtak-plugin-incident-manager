@@ -22,6 +22,7 @@ import { writeIppToSchema, type IppType } from './ippPersistence.ts';
 import { pushPointToMission } from './missionFeatures.ts';
 import { publishIppToOp } from './opAssignmentPersistence.ts';
 import { createRegistryStore } from './registryPersistence.ts';
+import { listLogs } from './offline.ts';
 
 export interface IncidentPointFeature {
     uid: string;
@@ -110,7 +111,7 @@ interface LogWriteBody {
 
 async function findExistingIppLog(mission: ActiveMission): Promise<IppLogRef | null> {
     const sub = await loadSchemaSubscription(mission);
-    const logs = await sub.log.list({ refresh: true });
+    const logs = await listLogs(sub);
     let best: IppLogRef | null = null;
     let bestCreated = 0;
     for (const log of logs) {

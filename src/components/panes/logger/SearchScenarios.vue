@@ -427,6 +427,7 @@ import {
     SCENARIOS_RECORD_SHEET_MISSION_FILENAME,
     type ScenariosRecordSheetHeader,
 } from '../../../lib/scenariosRecordSheetPdf.ts';
+import { listLogs } from '../../../lib/offline.ts';
 
 const { activeMission, requireActiveMission } = useIncident();
 
@@ -709,7 +710,7 @@ async function loadSent(): Promise<void> {
     }
     try {
         const sub = await loadSchemaSubscription(activeMission.value);
-        const logs = await sub.log.list({ refresh: true });
+        const logs = await listLogs(sub);
 
         // Keep the most recent entry per letter (defensive against legacy duplicates).
         const byKey = new Map<string, SentScenario>();

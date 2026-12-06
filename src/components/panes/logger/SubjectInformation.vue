@@ -441,6 +441,7 @@ import {
 import { loadMissionSchema } from '../../../lib/missionSchema.ts';
 import { loadIncidentSubscription, loadSchemaSubscription } from '../../../lib/incidentSubscription.ts';
 import { timelineLog } from '../../../lib/eventTimeline.ts';
+import { listLogs } from '../../../lib/offline.ts';
 
 const { activeMission, requireActiveMission } = useIncident();
 const { enumOptions: subjectProfileEnumOptions } = usePluginSettings();
@@ -759,7 +760,7 @@ async function loadSent(): Promise<void> {
     statusError.value = false;
     try {
         const sub = await loadIncidentSubscription(activeMission.value);
-        const logs = await sub.log.list({ refresh: true });
+        const logs = await listLogs(sub);
         const schemaSub = await loadSchemaSubscription(activeMission.value);
         const loaded = await loadMissionSchema(schemaSub);
 

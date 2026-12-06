@@ -12,7 +12,6 @@
  * - a LineString already drawn on the map, picked from a candidate list.
  */
 
-import Subscription from '../host/subscription.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import type { DebriefRecord, OpPeriodRegistryEntry } from '../domain/entities.ts';
 import type { MissionContentsUploader, TrackLogPublisher } from '../domain/ports.ts';
@@ -26,6 +25,7 @@ import { attachFeaturesToFolder } from './folder.ts';
 import { loadIncidentSubscription, loadSchemaSubscription } from './incidentSubscription.ts';
 import { pushLineToMission } from './missionFeatures.ts';
 import { uploadMissionFile } from './missionUpload.ts';
+import { loadSubscription } from './offline.ts';
 
 /** Accept attribute for the file input. */
 export const TRACK_FILE_ACCEPT = '.gpx,.kml,.geojson,.json';
@@ -81,7 +81,7 @@ export function createTrackLogPublisher(): TrackLogPublisher {
 
             await push();
 
-            const sub = await Subscription.load(op.guid, {
+            const sub = await loadSubscription(op.guid, {
                 missiontoken: op.ownerToken || undefined,
                 reload: false,
             });
@@ -200,7 +200,7 @@ export async function listTrackCandidates(
 
     const groups = await Promise.all([
         linesFrom(
-            () => Subscription.load(op.guid, {
+            () => loadSubscription(op.guid, {
                 missiontoken: op.ownerToken || undefined,
                 reload: false,
             }),

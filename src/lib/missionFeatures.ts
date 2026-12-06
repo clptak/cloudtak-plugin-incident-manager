@@ -4,11 +4,12 @@
  * Atlas websocket is closed and does not refresh the mission overlay cache.
  */
 import COT, { OriginMode } from '../host/cot.ts';
-import Subscription from '../host/subscription.ts';
 import { useMapStore } from '../host/map-store.ts';
 import { server } from '../host/std.ts';
 import type { Atlas, Feature } from '../host/types.ts';
 import { withMissionFolderDest } from './folder.ts';
+import { loadSubscription } from './offline.ts';
+import { assertWritable } from './savedData.ts';
 
 export interface RingStyle {
     stroke?: string;
@@ -57,7 +58,7 @@ async function pushFeatureToMission(
     const mapStore = useMapStore();
     await ensureConnOpen(mapStore.worker);
 
-    const sub = await Subscription.load(missionGuid, {
+    const sub = await loadSubscription(missionGuid, {
         missiontoken: missionToken,
         subscribed: true,
         reload: false,
@@ -240,7 +241,7 @@ export async function updateMissionFeatureRemarks(opts: {
     uid: string;
     remarks: string;
 }): Promise<'updated' | 'missing'> {
-    const sub = await Subscription.load(opts.missionGuid, {
+    const sub = await loadSubscription(opts.missionGuid, {
         missiontoken: opts.missionToken,
         subscribed: true,
         reload: false,
@@ -273,6 +274,7 @@ export async function deletePolygonFromMission(opts: {
     const headers: Record<string, string> = {};
     if (opts.missiontoken) headers.MissionAuthorization = opts.missiontoken;
 
+    assertWritable();
     const { error } = await server.DELETE('/api/marti/missions/{:guid}/cot/{:uid}', {
         params: { path: { ':guid': opts.missionGuid, ':uid': opts.uid } },
         headers,

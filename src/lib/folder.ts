@@ -11,6 +11,7 @@ import type Subscription from '../host/subscription.ts';
 import { db } from '../host/database.ts';
 import { server } from '../host/std.ts';
 import type { Feature, MissionLayer } from '../host/types.ts';
+import { assertWritable } from './savedData.ts';
 
 export function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -114,6 +115,7 @@ export async function ensureMissionFolder(
         // continue — create via POST without a post-create refresh
     }
 
+    assertWritable();
     const { data, error } = await server.POST('/api/marti/missions/{:guid}/layer', {
         params: {
             path: { ':guid': sub.guid },

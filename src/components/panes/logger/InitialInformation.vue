@@ -444,6 +444,7 @@ import {
     type MissionSchema,
 } from '../../../lib/missionSchema.ts';
 import { useIncident } from '../../../composables/useIncident.ts';
+import { listLogs } from '../../../lib/offline.ts';
 
 const { activeMission, setActiveMission, requireActiveMission } = useIncident();
 
@@ -508,7 +509,7 @@ async function checkDuplicates(): Promise<void> {
     checkingDuplicates.value = true;
     const contents = async (load: () => ReturnType<typeof loadSub>): Promise<string[]> => {
         try {
-            const logs = await (await load()).log.list({ refresh: true });
+            const logs = await listLogs((await load()));
             return logs.map((l) => String(l.content ?? ''));
         } catch {
             return [];
@@ -555,7 +556,7 @@ async function loadIncidentInfo(): Promise<void> {
     incidentStatusError.value = false;
     try {
         const sub = await loadSub();
-        const logs = await sub.log.list({ refresh: true });
+        const logs = await listLogs(sub);
         const schemaSub = await loadSchemaSub();
         const loaded = await loadMissionSchema(schemaSub);
         missionSchema.value = loaded.schema;
