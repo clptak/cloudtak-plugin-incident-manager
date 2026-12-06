@@ -26,6 +26,7 @@ import { adoptFormFields, prefixFieldNames } from './pdfFormFields.ts';
 import { toPdfWinAnsiText } from './pdfWinAnsiText.ts';
 import type { PrintMapImage } from './printMap.ts';
 import { drawPrintMap } from './printMapPdf.ts';
+import { loadTemplateBytes as readTemplate } from './templateLoader.ts';
 
 /**
  * ICS-204 map page (#28): a letter page after the 204, the assigned segment
@@ -105,9 +106,7 @@ export interface FilledForm {
 }
 
 async function loadTemplate(id: IapFormId): Promise<PDFDocument> {
-    const res = await fetch(TEMPLATE_URLS[id]);
-    if (!res.ok) throw new Error(`Failed to load ${id} template`);
-    return PDFDocument.load(await res.arrayBuffer());
+    return PDFDocument.load(await readTemplate(TEMPLATE_URLS[id], id));
 }
 
 const MAX_FONT = 10;

@@ -21,6 +21,7 @@ import { toPdfWinAnsiText } from './pdfWinAnsiText.ts';
 import type { PrintMapImage } from './printMap.ts';
 import { drawPrintMap } from './printMapPdf.ts';
 import { localDateString } from './localTime.ts';
+import { loadTemplateBytes as readTemplate } from './templateLoader.ts';
 
 export const ICS201_MISSION_FILENAME = 'ICS-201.pdf';
 
@@ -124,10 +125,7 @@ interface BriefingPdfForm {
 }
 
 function loadTemplateBytes(): Promise<ArrayBuffer> {
-    return fetch(templateUrl, { cache: 'no-store' }).then((res) => {
-        if (!res.ok) throw new Error(`Could not load ICS 201 template (${res.status})`);
-        return res.arrayBuffer();
-    });
+    return readTemplate(templateUrl, 'ICS 201', { cache: 'no-store' });
 }
 
 function normalizeRect(rect: { x: number; y: number; width: number; height: number }): FieldLayout['x'] extends number ? {

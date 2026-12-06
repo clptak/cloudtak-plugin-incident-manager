@@ -8,6 +8,7 @@ import templateUrl from '../assets/sar-briefing-template.pdf?url';
 import type { BriefingSubjectColumn, IrBriefingForm } from './irBriefing.ts';
 import { toPdfWinAnsiText } from './pdfWinAnsiText.ts';
 import { localDateString } from './localTime.ts';
+import { loadTemplateBytes as readTemplate } from './templateLoader.ts';
 
 export const SAR_BRIEFING_MISSION_FILENAME = 'SAR-Briefing.pdf';
 
@@ -99,10 +100,7 @@ const WRAPPED_FIELD_NAMES = new Set([
 ]);
 
 function loadTemplateBytes(): Promise<ArrayBuffer> {
-    return fetch(templateUrl, { cache: 'no-store' }).then((res) => {
-        if (!res.ok) throw new Error(`Could not load SAR Briefing template (${res.status})`);
-        return res.arrayBuffer();
-    });
+    return readTemplate(templateUrl, 'SAR Briefing', { cache: 'no-store' });
 }
 
 function splitIppDatum(ippText: string): { ipp: string; datum: string } {
