@@ -18,10 +18,10 @@ horizontal **Main / Task / Dashboard** tabs.
 ## Features
 
 - **Create | Open**
-  - **Create Mission** — creates a DataSync (TAK Mission) via the CloudTAK API,
+  - **Create Incident (DataSync)** — creates a DataSync (TAK Mission) via the CloudTAK API,
     with SAR detail fields, multi-format coordinate parsing, and an optional
     "Create Caltopo map" checkbox (delegated to the caltopo-sync plugin).
-  - **Open Existing Mission** — lists missions and activates the selected one.
+  - **Open Existing Incident (DataSync)** — lists missions and activates the selected one.
 - **Logger** — Initial Information (incident details + MPS/CFS parse → mission logs), Search Area (LPB
   rings → mission features over CoT), Search Urgency, Search Scenarios, Risk
   Assessment (Objectives/Strategies/Tactics), Incident POST (patrol report .md).
@@ -128,14 +128,14 @@ A DataSync named like *Example County SAR - Incident Manager Settings* is create
 
 ### Incident types
 
-The buttons under **Incident Type** on Create Mission come from Settings → **Incident Types**. Out of the box they are Search, Rescue, Recovery, Evidence, Wildland Fire, Disaster and Other. An agency can rename them, drag them into any order, remove them, or add its own (for example *Warrant Service* or *Barricade*), then click **Save**. With [Shared Settings](#shared-settings-one-set-of-settings-for-your-whole-team), the list is the same for the whole team.
+The buttons under **Incident Type** on Create Incident (DataSync) come from Settings → **Incident Types**. Out of the box they are Search, Rescue, Recovery, Evidence, Wildland Fire, Disaster and Other. An agency can rename them, drag them into any order, remove them, or add its own (for example *Warrant Service* or *Barricade*), then click **Save**. With [Shared Settings](#shared-settings-one-set-of-settings-for-your-whole-team), the list is the same for the whole team.
 
 Each type has three switches for what an incident of that type gets:
 
 | Switch | What it turns on |
 |---|---|
 | **Search tools** | The search screens: Search Urgency, Search Scenarios, Lost Person Behavior, Motion Model Tools, Search Area, Segmentation, Initial Consensus, CASIE and Clues |
-| **Subject profile** | The Subject Profile field on Create Mission |
+| **Subject profile** | The Subject Profile field on Create Incident (DataSync) |
 | **ICS 207 / 209** | Adds the ICS 207 (organization chart) and ICS 209 (status summary) to the IAP |
 
 Each type also has a short saved name shown as *Saved as `warrant-service`*. It is written on every incident created with that type and never changes, so renaming a type is safe. Incidents created with a type that was later removed keep working: built-in types keep their original behavior, and other types simply get none of the extras.
@@ -163,7 +163,7 @@ nano config.local.ts
 | `aidingAgenciesFile`, `personnelFile`, `subjectProfilesFile`, `lpbTableFile` | Basenames of list files you copy from `deployment.example/` into `deployment/`. A missing file is skipped |
 | `eventIconsFile` | Optional CAD Type symbol map ([docs/event-icons.md](docs/event-icons.md)) |
 | `cadUtcOffset` | UTC offset of times in pasted CAD calls (default `-07:00`) |
-| `defaultFieldChannels`, `defaultMgmtChannels` | Channels pre-selected on Create Mission ([docs/default-channels.md](docs/default-channels.md)) |
+| `defaultFieldChannels`, `defaultMgmtChannels` | Channels pre-selected on Create Incident (DataSync) ([docs/default-channels.md](docs/default-channels.md)) |
 
 Values in `config.local.ts` are readable by anyone who can load CloudTAK. Do not put secrets in it.
 
