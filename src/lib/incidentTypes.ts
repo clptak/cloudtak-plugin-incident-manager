@@ -23,6 +23,22 @@ export interface IncidentTypeDef {
     subjectProfile: boolean;
     /** Add ICS 207 and 209 to the IAP. */
     extendedIcs: boolean;
+    /** File names of the template library checklists offered on this type's incidents (#18). */
+    checklists?: string[];
+}
+
+export const MAX_TYPE_CHECKLISTS = 12;
+
+/** Checklist file names, trimmed, without repeats, capped. */
+export function normalizeChecklistRefs(raw: unknown): string[] {
+    if (!Array.isArray(raw)) return [];
+    const out: string[] = [];
+    for (const item of raw) {
+        const name = typeof item === 'string' ? item.trim().slice(0, 150) : '';
+        if (name && !out.includes(name)) out.push(name);
+        if (out.length >= MAX_TYPE_CHECKLISTS) break;
+    }
+    return out;
 }
 
 export const MAX_INCIDENT_TYPES = 20;
@@ -74,6 +90,7 @@ export function normalizeIncidentTypes(raw: unknown): IncidentTypeDef[] | null {
         if (!SLUG_PATTERN.test(slug) || seen.has(slug)) continue;
         const label = typeof rec.label === 'string' && rec.label.trim() ? rec.label.trim() : labelFromSlug(slug);
         seen.add(slug);
+        const checklists = normalizeChecklistRefs(rec.checklists);
         out.push({
             slug,
             label,
@@ -81,6 +98,7 @@ export function normalizeIncidentTypes(raw: unknown): IncidentTypeDef[] | null {
             searchTools: rec.searchTools === true,
             subjectProfile: rec.subjectProfile === true,
             extendedIcs: rec.extendedIcs === true,
+            ...(checklists.length ? { checklists } : {}),
         });
         if (out.length >= MAX_INCIDENT_TYPES) break;
     }

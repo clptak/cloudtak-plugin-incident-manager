@@ -59,3 +59,13 @@ test('operational periods are available to every incident type', () => {
     assert.ok(SEARCH_ONLY_NAV_KEYS.has('casie'), 'the rollup itself stays search-only');
     assert.ok(SEARCH_ONLY_NAV_KEYS.has('lpb-distances'), 'LPB distances stays search-only');
 });
+
+test('checklist names on a type are kept, cleaned and capped', async () => {
+    const { normalizeIncidentTypes } = await import('./incidentTypes.ts');
+    const types = normalizeIncidentTypes([
+        { slug: 'search', label: 'Search', checklists: [' Lost_Subject.md ', 'Lost_Subject.md', '', 5, 'Contain.md'] },
+        { slug: 'other', label: 'Other', checklists: [] },
+    ]);
+    assert.deepEqual(types?.[0].checklists, ['Lost_Subject.md', 'Contain.md']);
+    assert.equal(types?.[1].checklists, undefined);
+});

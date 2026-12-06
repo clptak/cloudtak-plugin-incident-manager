@@ -79,3 +79,23 @@ export function templateFilesIn(contents: unknown): LibraryTemplateFile[] {
     }
     return [...byName.values()].sort((a, b) => b.at.localeCompare(a.at));
 }
+
+const CHECKLIST_FILE_PATTERN = /\.md$/i;
+
+/** Markdown checklist files among a DataSync's contents (#18), newest version of each name. */
+export function checklistFilesIn(contents: unknown): LibraryTemplateFile[] {
+    if (!Array.isArray(contents)) return [];
+    const byName = new Map<string, LibraryTemplateFile>();
+    for (const item of contents) {
+        const rec = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        const data = (rec.data && typeof rec.data === 'object' ? rec.data : {}) as Record<string, unknown>;
+        const file = String(data.name ?? data.filename ?? '');
+        const hash = typeof data.hash === 'string' ? data.hash : '';
+        if (!hash || !CHECKLIST_FILE_PATTERN.test(file)) continue;
+        const at = String(data.submissionTime ?? rec.timestamp ?? '');
+        const have = byName.get(file);
+        if (have && have.at >= at) continue;
+        byName.set(file, { hash, file, title: file.replace(CHECKLIST_FILE_PATTERN, '').replace(/_/g, ' '), at });
+    }
+    return [...byName.values()].sort((a, b) => a.title.localeCompare(b.title));
+}

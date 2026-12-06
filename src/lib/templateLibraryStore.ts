@@ -8,6 +8,7 @@ import { saveOwnerToken } from './pluginSettings.ts';
 import { fetchMissionFileText, uploadMissionFile } from './missionUpload.ts';
 import {
     TEMPLATE_LIBRARY_KEYWORD,
+    checklistFilesIn,
     libraryDataSyncs,
     templateFileName,
     templateFilesIn,
@@ -25,13 +26,22 @@ export async function findTemplateLibrary(): Promise<LibraryDataSync | null> {
     return libraryDataSyncs(data?.items)[0] ?? null;
 }
 
-export async function listLibraryTemplates(guid: string, token?: string): Promise<LibraryTemplateFile[]> {
+async function libraryContents(guid: string, token?: string): Promise<unknown> {
     const { data, error } = await server.GET('/api/marti/missions/{:guid}', {
         params: { path: { ':guid': guid }, query: { changes: false, logs: false } },
         headers: token ? { MissionAuthorization: token } : {},
     });
     if (error || !data) throw new Error(`Could not read the template library: ${String(error?.message ?? 'not found')}`);
-    return templateFilesIn(data.contents);
+    return data.contents;
+}
+
+export async function listLibraryTemplates(guid: string, token?: string): Promise<LibraryTemplateFile[]> {
+    return templateFilesIn(await libraryContents(guid, token));
+}
+
+/** The Markdown checklists in the library (#18). */
+export async function listLibraryChecklists(guid: string, token?: string): Promise<LibraryTemplateFile[]> {
+    return checklistFilesIn(await libraryContents(guid, token));
 }
 
 export function readLibraryTemplate(file: LibraryTemplateFile): Promise<string> {

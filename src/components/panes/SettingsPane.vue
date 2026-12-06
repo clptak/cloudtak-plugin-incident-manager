@@ -1298,6 +1298,30 @@
                             </label>
                             <span class='text-muted ms-auto'>Saved as <code>{{ t.slug }}</code></span>
                         </div>
+                        <div class='mt-2 small'>
+                            <span class='text-muted'>Checklists:</span>
+                            <template v-if='libraryChecklists.length'>
+                                <label
+                                    v-for='f in libraryChecklists'
+                                    :key='f.file'
+                                    class='form-check form-check-inline mb-0 ms-2'
+                                >
+                                    <input
+                                        type='checkbox'
+                                        class='form-check-input'
+                                        :checked='(t.checklists ?? []).includes(f.file)'
+                                        @change='toggleTypeChecklist(t, f.file, ($event.target as HTMLInputElement).checked)'
+                                    >
+                                    <span class='form-check-label'>{{ f.title }}</span>
+                                </label>
+                            </template>
+                            <span
+                                v-else
+                                class='text-muted ms-1'
+                            >
+                                {{ (t.checklists ?? []).length ? (t.checklists ?? []).join(', ') + ' (library not readable)' : 'add .md files to the template library' }}
+                            </span>
+                        </div>
                     </div>
                 </div>
                 <div class='d-flex flex-wrap gap-2 mt-2'>
@@ -1461,8 +1485,8 @@ import NumberedTextList from '../NumberedTextList.vue';
 import GroupSelect from '../../host/group-select.ts';
 import { availableDefaults, type ChannelLike } from '../../lib/channelDefaults.ts';
 import { loadUserChannels as fetchUserChannels } from '../../lib/userChannels.ts';
-import { canEditLibrary, createTemplateLibrary, findTemplateLibrary } from '../../lib/templateLibraryStore.ts';
-import { libraryDataSyncName, type LibraryDataSync } from '../../lib/templateLibrary.ts';
+import { canEditLibrary, createTemplateLibrary, findTemplateLibrary, listLibraryChecklists } from '../../lib/templateLibraryStore.ts';
+import { libraryDataSyncName, type LibraryDataSync, type LibraryTemplateFile } from '../../lib/templateLibrary.ts';
 import { loadOwnerToken } from '../../lib/pluginSettings.ts';
 import { usePluginSettings } from '../../composables/usePluginSettings.ts';
 import { loadD4hRoster } from '../../lib/d4hRoster.ts';
@@ -1579,6 +1603,7 @@ const libraryLoading = ref(true);
 const libraryBusy = ref(false);
 const libraryError = ref('');
 const libraryGroups = ref<string[]>([]);
+const libraryChecklists = ref<LibraryTemplateFile[]>([]);
 
 async function refreshLibrary(): Promise<void> {
     libraryLoading.value = true;
@@ -1588,6 +1613,9 @@ async function refreshLibrary(): Promise<void> {
         libraryEditable.value = library.value
             ? await canEditLibrary(library.value.guid, loadOwnerToken(library.value.guid))
             : false;
+        libraryChecklists.value = library.value
+            ? await listLibraryChecklists(library.value.guid, loadOwnerToken(library.value.guid))
+            : [];
     } catch (err) {
         library.value = null;
         libraryError.value = err instanceof Error ? err.message : String(err);
@@ -1638,7 +1666,14 @@ watch(sharedBusy, (busy) => {
 
 // ── Incident Types (#53) ──
 function copyTypes(types: IncidentTypeDef[]): IncidentTypeDef[] {
-    return types.map((t) => ({ ...t }));
+    return types.map((t) => ({ ...t, ...(t.checklists ? { checklists: [...t.checklists] } : {}) }));
+}
+
+function toggleTypeChecklist(type: IncidentTypeDef, file: string, on: boolean): void {
+    const have = (type.checklists ?? []).filter((name) => name !== file);
+    const next = on ? [...have, file] : have;
+    if (next.length) type.checklists = next;
+    else delete type.checklists;
 }
 const draftTypes = ref<IncidentTypeDef[]>(copyTypes(incidentTypes.value));
 const newTypeLabel = ref('');
