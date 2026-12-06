@@ -13,7 +13,7 @@ const blankPlan = (): IapPlan => ({
     opNumber: 1, objectives: [], commandEmphasis: '', situationalAwareness: '',
     siteSafetyRequired: '', siteSafetyLocation: '', comms: [], commsSpecialInstructions: '',
     medical: { aidStations: '', transportation: '', hospitals: '', emergencyProcedures: '' },
-    safetyMessage: '',
+    safetyMessage: '', divisions: [], assignments: [],
 } as unknown as IapPlan);
 
 const FILE = JSON.stringify({
@@ -85,4 +85,65 @@ test('a plan saved as a template reads back the same', () => {
     assert.ok('template' in parsed);
     assert.deepEqual(parsed.template, { ...template, name: 'Fair' });
     assert.equal(applyTemplate(plan, parsed.template).changes.length, 0);
+});
+
+const WITH_LINES = JSON.stringify({
+    kind: 'template', schemaVersion: 1, name: 'Barricade',
+    divisions: [{ name: 'Inner', supervisor: 'Sgt Lee' }],
+    assignments: [
+        { label: 'Entry team', supervisor: 'Lee', workAssignment: 'Make entry', division: 'Inner',
+          contacts: [{ nameFunction: 'Team lead', contact: '555-0101' }, {}] },
+        { label: 'Day two only', division: 'Inner', operationalPeriod: 2 },
+        { label: '', workAssignment: 'no label, dropped' },
+        { label: 'Bad period', operationalPeriod: 0 },
+    ],
+});
+
+test('standing assignments become 204 lines not tied to a segment', () => {
+    const parsed = parseTemplate(WITH_LINES);
+    assert.ok('template' in parsed);
+    assert.equal(parsed.template.assignments.length, 3);
+    const { plan, changes } = applyTemplate({ ...blankPlan(), divisions: [], assignments: [] }, parsed.template);
+    assert.deepEqual(plan.assignments.map((a) => a.label), ['Entry team', 'Bad period']);
+    assert.equal(plan.assignments[0].segmentUid, '');
+    assert.equal(plan.assignments[0].contacts.length, 1);
+    assert.equal(plan.divisions.length, 1);
+    assert.equal(plan.assignments[0].divisionId, plan.divisions[0].id);
+    assert.equal(plan.divisions[0].supervisor, 'Sgt Lee');
+    assert.ok(changes.some((c) => c.includes('2 assignments')));
+});
+
+test('a period-tagged line applies only to its own period', () => {
+    const parsed = parseTemplate(WITH_LINES);
+    assert.ok('template' in parsed);
+    const second = { ...blankPlan(), opNumber: 2, divisions: [], assignments: [] };
+    assert.deepEqual(applyTemplate(second, parsed.template).plan.assignments.map((a) => a.label),
+        ['Entry team', 'Day two only', 'Bad period']);
+});
+
+test('an assignment the plan already has, and an existing division, are reused', () => {
+    const parsed = parseTemplate(WITH_LINES);
+    assert.ok('template' in parsed);
+    const mine = {
+        ...blankPlan(),
+        divisions: [{ id: 'd1', name: 'inner', supervisor: '' }],
+        assignments: [{ segmentUid: 's1', label: 'ENTRY TEAM', supervisor: '', workAssignment: '', specialInstructions: '', resources: [], divisionId: '', contacts: [] }],
+    } as IapPlan;
+    const { plan } = applyTemplate(mine, parsed.template);
+    assert.deepEqual(plan.assignments.map((a) => a.label), ['ENTRY TEAM', 'Bad period']);
+    assert.equal(plan.divisions.length, 1);
+    assert.equal(plan.assignments[1].divisionId, '');
+});
+
+test('saving a plan as a template carries its lines and divisions', () => {
+    const plan = {
+        ...blankPlan(),
+        divisions: [{ id: 'd1', name: 'A', supervisor: 'Pat' }],
+        assignments: [{ segmentUid: 's1', label: 'Seg 1', supervisor: 'T1', workAssignment: 'Sweep', specialInstructions: '', resources: [], divisionId: 'd1', contacts: [{ nameFunction: 'Lead', contact: '' }] }],
+    } as IapPlan;
+    const template = templateFromPlan(plan, 'X', '2026-01-01');
+    assert.equal(template.assignments[0].division, 'A');
+    const parsed = parseTemplate(JSON.stringify(template));
+    assert.ok('template' in parsed);
+    assert.deepEqual(parsed.template.assignments, template.assignments);
 });

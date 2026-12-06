@@ -118,6 +118,67 @@
             </p>
         </TablerBorder>
 
+        <!-- ══ Template library (ADR-005) ══ -->
+        <TablerBorder
+            class='cloudtak-accent text-white mb-3'
+            :fill-height='false'
+            :shadow='false'
+            gap='sm'
+        >
+            <template #label>
+                <p class='text-uppercase text-white-50 small mb-0'>
+                    IAP Template Library
+                </p>
+            </template>
+            <p
+                v-if='libraryLoading'
+                class='small mb-0'
+            >
+                <span class='spinner-border spinner-border-sm me-1' />
+                Looking for the library…
+            </p>
+            <template v-else-if='library'>
+                <p class='small mb-1'>
+                    Templates are shared in <strong>{{ library.name }}</strong>.
+                    <template v-if='libraryEditable'>
+                        You own it, so <em>Save to library</em> in an IAP adds templates for everyone.
+                    </template>
+                    <template v-else>
+                        Pick one from <em>Import template</em> in an IAP. Only its owners can add templates.
+                    </template>
+                </p>
+            </template>
+            <template v-else>
+                <p class='small mb-2'>
+                    No template library yet. Create one to share IAP templates (comms, medical,
+                    safety, standing assignments) with everyone on the channels you pick.
+                    Only you, its owner, can add templates.
+                </p>
+                <GroupSelect
+                    v-if='userChannels'
+                    v-model='libraryGroups'
+                    :active='true'
+                    direction='IN'
+                />
+                <div class='mt-2'>
+                    <button
+                        type='button'
+                        class='btn btn-primary btn-sm'
+                        :disabled='libraryBusy || !libraryGroups.length'
+                        @click='onCreateLibrary'
+                    >
+                        {{ libraryBusy ? 'Working…' : 'Create template library' }}
+                    </button>
+                </div>
+            </template>
+            <p
+                v-if='libraryError'
+                class='small text-danger mt-2 mb-0'
+            >
+                {{ libraryError }}
+            </p>
+        </TablerBorder>
+
         <!-- ══ Case File Folder ══ -->
         <div
             v-if='expandedCard !== "folder"'
@@ -1400,6 +1461,9 @@ import NumberedTextList from '../NumberedTextList.vue';
 import GroupSelect from '../../host/group-select.ts';
 import { availableDefaults, type ChannelLike } from '../../lib/channelDefaults.ts';
 import { loadUserChannels as fetchUserChannels } from '../../lib/userChannels.ts';
+import { canEditLibrary, createTemplateLibrary, findTemplateLibrary } from '../../lib/templateLibraryStore.ts';
+import { libraryDataSyncName, type LibraryDataSync } from '../../lib/templateLibrary.ts';
+import { loadOwnerToken } from '../../lib/pluginSettings.ts';
 import { usePluginSettings } from '../../composables/usePluginSettings.ts';
 import { loadD4hRoster } from '../../lib/d4hRoster.ts';
 import type { D4HMember } from '../../lib/d4hTypes.ts';
@@ -1507,6 +1571,46 @@ const {
     refreshShared,
     createShared,
 } = usePluginSettings();
+
+// ── IAP template library (ADR-005) ──
+const library = ref<LibraryDataSync | null>(null);
+const libraryEditable = ref(false);
+const libraryLoading = ref(true);
+const libraryBusy = ref(false);
+const libraryError = ref('');
+const libraryGroups = ref<string[]>([]);
+
+async function refreshLibrary(): Promise<void> {
+    libraryLoading.value = true;
+    libraryError.value = '';
+    try {
+        library.value = await findTemplateLibrary();
+        libraryEditable.value = library.value
+            ? await canEditLibrary(library.value.guid, loadOwnerToken(library.value.guid))
+            : false;
+    } catch (err) {
+        library.value = null;
+        libraryError.value = err instanceof Error ? err.message : String(err);
+    } finally {
+        libraryLoading.value = false;
+    }
+}
+
+async function onCreateLibrary(): Promise<void> {
+    libraryBusy.value = true;
+    libraryError.value = '';
+    try {
+        await createTemplateLibrary({ name: libraryDataSyncName(yourAgency.value), groups: libraryGroups.value });
+        libraryGroups.value = [];
+        await refreshLibrary();
+    } catch (err) {
+        libraryError.value = err instanceof Error ? err.message : String(err);
+    } finally {
+        libraryBusy.value = false;
+    }
+}
+
+void refreshLibrary();
 
 // ── shared settings DataSync (#53) ──
 const sharedGroups = ref<string[]>([]);

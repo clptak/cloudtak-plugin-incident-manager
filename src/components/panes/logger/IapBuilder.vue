@@ -77,8 +77,8 @@
                     <button
                         class='btn btn-outline-secondary btn-sm'
                         :disabled='busy'
-                        title='Fill empty parts of this IAP from a saved template file'
-                        @click='templateInput?.click()'
+                        title='Fill empty parts of this IAP from a template file or the template library'
+                        @click='onOpenImport'
                     >
                         Import template
                     </button>
@@ -89,6 +89,15 @@
                         @click='onSaveTemplate'
                     >
                         Save as template
+                    </button>
+                    <button
+                        v-if='libraryCanAdd'
+                        class='btn btn-outline-secondary btn-sm'
+                        :disabled='busy'
+                        title='Add this IAP as a template in the shared template library'
+                        @click='onSaveToLibrary'
+                    >
+                        Save to library
                     </button>
                     <input
                         ref='templateInput'
@@ -118,6 +127,61 @@
                         Close
                     </button>
                 </div>
+            </div>
+
+            <div
+                v-if='importOpen && !pendingTemplate'
+                class='border rounded p-2 mb-3 small'
+            >
+                <div class='fw-bold mb-1'>
+                    Import a template
+                </div>
+                <button
+                    class='btn btn-outline-secondary btn-sm mb-2'
+                    @click='templateInput?.click()'
+                >
+                    Choose a file…
+                </button>
+                <div v-if='libraryLoading'>
+                    <span class='spinner-border spinner-border-sm me-1' />
+                    Looking in the template library…
+                </div>
+                <template v-else-if='libraryInfo'>
+                    <div class='text-muted'>
+                        From the library ({{ libraryInfo.name }}):
+                    </div>
+                    <div
+                        v-if='!libraryFiles.length'
+                        class='text-muted'
+                    >
+                        No templates in it yet.
+                    </div>
+                    <ul class='list-unstyled mb-1'>
+                        <li
+                            v-for='f in libraryFiles'
+                            :key='f.file'
+                        >
+                            <button
+                                class='btn btn-link btn-sm p-0'
+                                @click='onPickLibraryTemplate(f)'
+                            >
+                                {{ f.title }}
+                            </button>
+                        </li>
+                    </ul>
+                </template>
+                <div
+                    v-else
+                    class='text-muted'
+                >
+                    No template library set up. Create one in Settings to share templates.
+                </div>
+                <button
+                    class='btn btn-link btn-sm'
+                    @click='importOpen = false'
+                >
+                    Cancel
+                </button>
             </div>
 
             <div
@@ -866,7 +930,15 @@ import { useStoredFlag } from '../../../composables/useStoredFlag.ts';
 import { buildIapMaps } from '../../../lib/iapMaps.ts';
 import { applyTemplate, parseTemplate, templateFromPlan, type IapTemplate } from '../../../lib/iapTemplate.ts';
 import { localDateString } from '../../../lib/localTime.ts';
-import { safeMissionFilename } from '../../../lib/missionUpload.ts';
+import { loadOwnerToken } from '../../../lib/pluginSettings.ts';
+import { templateFileName, type LibraryDataSync, type LibraryTemplateFile } from '../../../lib/templateLibrary.ts';
+import {
+    canEditLibrary,
+    findTemplateLibrary,
+    listLibraryTemplates,
+    readLibraryTemplate,
+    saveLibraryTemplate,
+} from '../../../lib/templateLibraryStore.ts';
 import {
     blankAircraftRow,
     blankCommsListRow,
@@ -1028,14 +1100,9 @@ async function onSave(): Promise<void> {
 const templateInput = ref<HTMLInputElement | null>(null);
 const pendingTemplate = ref<{ template: IapTemplate; changes: string[] } | null>(null);
 
-async function onTemplateChosen(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    pendingTemplate.value = null;
-    error.value = ''; notice.value = '';
-    if (!file || !plan.value) return;
-    const parsed = parseTemplate(await file.text());
+function previewTemplate(text: string): void {
+    if (!plan.value) return;
+    const parsed = parseTemplate(text);
     if ('error' in parsed) {
         error.value = parsed.error;
         return;
@@ -1046,11 +1113,84 @@ async function onTemplateChosen(event: Event): Promise<void> {
     };
 }
 
+async function onTemplateChosen(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    pendingTemplate.value = null;
+    error.value = ''; notice.value = '';
+    if (!file) return;
+    previewTemplate(await file.text());
+}
+
+const importOpen = ref(false);
+const libraryInfo = ref<LibraryDataSync | null>(null);
+const libraryFiles = ref<LibraryTemplateFile[]>([]);
+const libraryLoading = ref(false);
+const libraryCanAdd = ref(false);
+
+async function loadLibrary(quiet = false): Promise<void> {
+    libraryLoading.value = true;
+    try {
+        libraryInfo.value = await findTemplateLibrary();
+        const token = libraryInfo.value ? loadOwnerToken(libraryInfo.value.guid) : undefined;
+        libraryFiles.value = libraryInfo.value ? await listLibraryTemplates(libraryInfo.value.guid, token) : [];
+        libraryCanAdd.value = libraryInfo.value ? await canEditLibrary(libraryInfo.value.guid, token) : false;
+    } catch (err) {
+        libraryInfo.value = null;
+        libraryFiles.value = [];
+        libraryCanAdd.value = false;
+        if (!quiet) error.value = err instanceof Error ? err.message : String(err);
+    } finally {
+        libraryLoading.value = false;
+    }
+}
+
+function onOpenImport(): void {
+    error.value = ''; notice.value = '';
+    pendingTemplate.value = null;
+    importOpen.value = true;
+    void loadLibrary();
+}
+
+async function onPickLibraryTemplate(file: LibraryTemplateFile): Promise<void> {
+    error.value = ''; notice.value = '';
+    try {
+        previewTemplate(await readLibraryTemplate(file));
+    } catch (err) {
+        error.value = err instanceof Error ? err.message : String(err);
+    }
+}
+
+async function onSaveToLibrary(): Promise<void> {
+    if (!plan.value || !libraryInfo.value) return;
+    const name = window.prompt('Name for this template in the library', ctx.value.incidentName || '');
+    if (!name?.trim()) return;
+    busy.value = true;
+    error.value = ''; notice.value = '';
+    try {
+        const template = templateFromPlan(plan.value, name, localDateString());
+        await saveLibraryTemplate(
+            libraryInfo.value.guid,
+            name,
+            JSON.stringify(template, null, 2),
+            loadOwnerToken(libraryInfo.value.guid),
+        );
+        notice.value = `Saved "${name.trim()}" to the template library.`;
+        void loadLibrary();
+    } catch (err) {
+        error.value = err instanceof Error ? err.message : String(err);
+    } finally {
+        busy.value = false;
+    }
+}
+
 function onApplyTemplate(): void {
     if (!plan.value || !pendingTemplate.value) return;
     plan.value = applyTemplate(plan.value, pendingTemplate.value.template).plan;
     notice.value = 'Template applied. Review the IAP, then save.';
     pendingTemplate.value = null;
+    importOpen.value = false;
 }
 
 function onSaveTemplate(): void {
@@ -1062,7 +1202,7 @@ function onSaveTemplate(): void {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${safeMissionFilename(name || 'iap')}-iap-template.json`;
+    link.download = templateFileName(name || 'iap');
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -1110,5 +1250,8 @@ async function onGenerate(): Promise<void> {
     }
 }
 
-onMounted(() => void load('saved'));
+onMounted(() => {
+    void load('saved');
+    void loadLibrary(true);
+});
 </script>
