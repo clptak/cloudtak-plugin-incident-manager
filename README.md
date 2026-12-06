@@ -234,7 +234,7 @@ Loading the plugin as an uploaded runtime bundle is experimental; see [bundle/RE
 ## Optional integrations
 
 - **Caltopo**: The “Create Caltopo map” checkbox calls a runtime provider published by a separate plugin (via `window.__cloudtakCaltopo`). If that provider is not installed/enabled, Caltopo creation is skipped.
-- **D4H**: The Organization/Resources tabs can read roster data written into CloudTAK KV (keys like `d4h:roster`). If the D4H plugin is not installed/enabled, those screens will prompt you to sync there.
+- **D4H**: The Organization/Resources tabs ask the CloudTAK server for the roster (`/api/d4h/roster`, from the D4H Personnel plugin's server files), and keep a copy of the answer in the browser, per user, for when the server cannot be reached. Without those routes they read the roster D4H Personnel writes into CloudTAK KV (keys like `d4h:roster`). With neither, the screens prompt you to sync in D4H Personnel.
 
 ## Roadmap
 
