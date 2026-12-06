@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { availableDefaults } from './channelDefaults.ts';
+import { availableDefaults, mergeGroups } from './channelDefaults.ts';
 
 const channels = [
     { name: 'SAR Members', active: true, direction: ['IN', 'OUT'] },
@@ -19,4 +19,19 @@ test('availableDefaults keeps configured order and drops channels the user canno
 test('availableDefaults matches channel names exactly', () => {
     assert.deepEqual(availableDefaults(['imt'], channels), []);
     assert.deepEqual(availableDefaults([], channels), []);
+});
+
+test('mergeGroups folds one row per direction into one channel', () => {
+    assert.deepEqual(
+        mergeGroups([
+            { name: 'A', active: true, direction: 'IN' },
+            { name: 'B', active: false, direction: 'OUT' },
+            { name: 'A', active: true, direction: 'OUT' },
+            { name: 'A', active: true, direction: 'IN' },
+        ]),
+        [
+            { name: 'A', active: true, direction: ['IN', 'OUT'] },
+            { name: 'B', active: false, direction: ['OUT'] },
+        ],
+    );
 });

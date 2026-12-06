@@ -660,6 +660,7 @@ import { useIncident } from '../../composables/useIncident.ts';
 import { usePluginSettings } from '../../composables/usePluginSettings.ts';
 import { SUBJECT_PROFILE_PLACEHOLDER } from '../../lib/subjectProfiles.ts';
 import { flyToCoords } from '../../lib/flyToFeature.ts';
+import { loadUserChannels } from '../../lib/userChannels.ts';
 import { pushPointToMission } from '../../lib/missionFeatures.ts';
 import { startSchemaOnProperties } from '../../lib/missionSchema.ts';
 import { importCadText, rememberCadText } from '../../lib/cadImport.ts';
@@ -954,7 +955,7 @@ const mgmtChannelsEl = ref<HTMLElement | null>(null);
 async function applyDefaultChannels(): Promise<void> {
     try {
         if (defaultFieldChannels.value.length || defaultMgmtChannels.value.length) {
-            const channels = await mapStore.worker.profile.loadChannels();
+            const channels = await loadUserChannels();
             if (!form.groups.length) form.groups = availableDefaults(defaultFieldChannels.value, channels);
             if (!form.mgmtGroups.length) form.mgmtGroups = availableDefaults(defaultMgmtChannels.value, channels);
         }
