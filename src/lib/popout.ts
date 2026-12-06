@@ -30,6 +30,11 @@ export function bindPopout(pluginApi: PluginAPI): void {
     api = pluginApi;
 }
 
+/** The plugin API once the plugin is enabled. */
+export function pluginApi(): PluginAPI | null {
+    return api;
+}
+
 export function isPopoutOpen(): boolean {
     return Boolean(popoutWindow && !popoutWindow.closed);
 }

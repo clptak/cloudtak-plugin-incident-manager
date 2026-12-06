@@ -1398,8 +1398,8 @@ import {
 } from '@tak-ps/vue-tabler';
 import NumberedTextList from '../NumberedTextList.vue';
 import GroupSelect from '../../host/group-select.ts';
-import { useMapStore } from '../../host/map-store.ts';
 import { availableDefaults, type ChannelLike } from '../../lib/channelDefaults.ts';
+import { loadUserChannels as fetchUserChannels } from '../../lib/userChannels.ts';
 import { usePluginSettings } from '../../composables/usePluginSettings.ts';
 import { loadD4hRoster } from '../../lib/d4hRoster.ts';
 import type { D4HMember } from '../../lib/d4hTypes.ts';
@@ -1644,7 +1644,6 @@ const deploymentHasChannels = (() => {
 })();
 
 // Only channels this user can pick; a hidden name could never be un-ticked.
-const mapStore = useMapStore();
 const userChannels = ref<ChannelLike[] | null>(null);
 const pickableFieldChannels = computed(() =>
     userChannels.value ? availableDefaults(defaultFieldChannels.value, userChannels.value) : defaultFieldChannels.value,
@@ -1655,7 +1654,7 @@ const pickableMgmtChannels = computed(() =>
 
 async function loadUserChannels(): Promise<void> {
     try {
-        userChannels.value = await mapStore.worker.profile.loadChannels();
+        userChannels.value = await fetchUserChannels();
     } catch {
         userChannels.value = [];
     }

@@ -7,6 +7,7 @@
  */
 import { useMapStore } from '../host/map-store.ts';
 import { WorkerMessageType } from '../host/events.ts';
+import { pluginApi } from './popout.ts';
 
 function focusMainWindow(opts: { focusMainWindow?: boolean } = {}): void {
     // `window` here is always the main window (module code runs in its context),
@@ -37,6 +38,13 @@ export function flyToCoords(
     coords: { lat: number; lng: number },
     opts: { focusMainWindow?: boolean; zoom?: number } = {},
 ): void {
+    const map = pluginApi()?.map;
+    if (map) {
+        // CloudTAK's public map handle (#63).
+        map.flyTo({ center: [coords.lng, coords.lat], zoom: opts.zoom ?? 16, speed: Infinity });
+        focusMainWindow(opts);
+        return;
+    }
     const channel = new BroadcastChannel('cloudtak');
     channel.postMessage({
         type: WorkerMessageType.Map_FlyTo,
