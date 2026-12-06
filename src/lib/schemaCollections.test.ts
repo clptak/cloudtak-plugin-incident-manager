@@ -221,3 +221,13 @@ test('collections: encodes schemas holding reactive (Proxy) objects, as Vue scre
     assert.equal(enc.get('c.iap.1.commandEmphasis'), '"Safety"');
     assert.deepEqual([...enc].sort(), [...encodeSchema(busySchema())].sort());
 });
+
+test('collections: each checklist run gets its own key and round-trips in start order', () => {
+    const schema = busySchema();
+    ir(schema).checklist_runs = [
+        { id: 'run-b', startedAt: '2026-12-02T00:00:00Z', sections: [] },
+        { id: 'run-a', startedAt: '2026-12-01T00:00:00Z', sections: [] },
+    ];
+    const enc = encodeSchema(schema);
+    assert.deepEqual(keysWith(enc, 'c.checklist-runs.'), ['c.checklist-runs.run-a', 'c.checklist-runs.run-b']);
+});

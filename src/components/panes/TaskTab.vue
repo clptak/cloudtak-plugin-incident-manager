@@ -4,6 +4,8 @@
             Tasks &amp; Checklists
         </h3>
 
+        <ChecklistsPanel />
+
         <!-- Initial Actions -->
         <div
             v-if='!expandedSections.initial'
@@ -194,6 +196,8 @@
 import { reactive, ref, defineAsyncComponent } from 'vue';
 import { IconChevronDown } from '@tabler/icons-vue';
 import { TablerBorder } from '@tak-ps/vue-tabler';
+
+import ChecklistsPanel from './task/ChecklistsPanel.vue';
 
 const InvestigateChecklist = defineAsyncComponent(() => import('./task/InvestigateChecklist.vue'));
 const ContainChecklist = defineAsyncComponent(() => import('./task/ContainChecklist.vue'));

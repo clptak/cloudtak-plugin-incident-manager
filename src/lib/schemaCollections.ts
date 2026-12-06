@@ -12,6 +12,7 @@
  *   c.work-assignments.<id>       incident_response.work_assignments[]
  *   c.op-assignments.<op>-<seg>[-<id>] incident_response.op_assignments[]
  *   c.clues.<op>-<hash>           incident_response.clues[]
+ *   c.checklist-runs.<id>         incident_response.checklist_runs[]
  *   c.iap.<op>.<field>            incident_response.iap_plans[op][field] (one key per IAP field)
  *   c.cad-remarks.<hash>          cad_data.call_remarks[]
  *   c.cad-logs.<hash>             tak_server.mission_logs[]
@@ -105,6 +106,13 @@ const SPECS: Spec[] = [
             ? `${Number(r.opNumber)}-${shortHash(str(r.recordedAt))}`
             : null),
         order: (r) => (isRecord(r) ? str(r.recordedAt) : ''),
+    },
+    {
+        kind: 'array',
+        name: 'checklist-runs',
+        path: ['incident_response', 'checklist_runs'],
+        id: (r) => (isRecord(r) && str(r.id).trim() ? seg(str(r.id).trim()) : null),
+        order: (r) => (isRecord(r) ? str(r.startedAt) : ''),
     },
     { kind: 'fieldmap', name: 'iap', path: ['incident_response', 'iap_plans'] },
     {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { libraryDataSyncName, libraryDataSyncs, templateFileName, templateFilesIn } from './templateLibrary.ts';
+import { checklistFilesIn, libraryDataSyncName, libraryDataSyncs, templateFileName, templateFilesIn } from './templateLibrary.ts';
 
 test('names and file names are safe', () => {
     assert.equal(libraryDataSyncName(' County SAR '), 'County SAR - Incident Manager Templates');
@@ -30,4 +30,14 @@ test('template files are listed once per name, newest first', () => {
         { data: { name: 'nohash.iap-template.json' } },
     ]);
     assert.deepEqual(files.map((f) => [f.title, f.hash]), [['Fair', 'h2'], ['OP1 iap template', 'h5'], ['Race Day', 'h3']]);
+});
+
+test('markdown files in the library are the checklists, newest of each name, by title', () => {
+    const files = checklistFilesIn([
+        { data: { name: 'Lost_Subject.md', hash: 'a', submissionTime: '2026-01-01' } },
+        { data: { name: 'Lost_Subject.md', hash: 'b', submissionTime: '2026-02-01' } },
+        { data: { name: 'Contain.MD', hash: 'c', submissionTime: '2026-01-01' } },
+        { data: { name: 'Fair.iap-template.json', hash: 'd' } },
+    ]);
+    assert.deepEqual(files.map((f) => [f.title, f.hash]), [['Contain', 'c'], ['Lost Subject', 'b']]);
 });
