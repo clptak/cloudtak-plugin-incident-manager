@@ -66,7 +66,8 @@
                 class='small text-muted mb-2'
             >
                 No checklists are set for this incident type. Add Markdown files to the template
-                library and pick them under Settings → Incident Types.
+                library, then pick which ones each incident type offers under
+                Settings → Incident Types.
             </p>
             <button
                 class='btn btn-outline-secondary btn-sm mb-3'
