@@ -1,4 +1,7 @@
 import KV from '../host/kv.ts';
+import { std } from '../host/std.ts';
+import { resolveMeta, resolveRoster } from './d4hRosterSource.ts';
+import { saveRoster, savedRoster } from './d4hRosterStore.ts';
 import { loadPluginSettings } from './pluginSettings.ts';
 import { selectEffectiveMembers } from './personnel.ts';
 import type {
@@ -11,27 +14,39 @@ import type {
 export const D4H_ROSTER_KEY = 'd4h:roster';
 export const D4H_META_KEY = 'd4h:meta';
 
-export async function loadD4hRoster(): Promise<D4HRoster | null> {
-    const raw = await KV.value(D4H_ROSTER_KEY);
+/** Short enough that an unreachable server falls back quickly. */
+const SERVER_TIMEOUT_MS = 10_000;
+
+/** D4H Personnel's own browser key. */
+async function browserValue<T>(key: string): Promise<T | null> {
+    const raw = await KV.value(key);
     if (!raw) return null;
     try {
-        return JSON.parse(raw) as D4HRoster;
+        return JSON.parse(raw) as T;
     } catch {
         return null;
     }
 }
 
-export async function loadD4hMeta(): Promise<D4HRosterMeta | null> {
-    const raw = await KV.value(D4H_META_KEY);
-    if (!raw) return null;
-    try {
-        return JSON.parse(raw) as D4HRosterMeta;
-    } catch {
-        return null;
-    }
+/** Server first, then our saved copy, then D4H Personnel's browser keys (#57). */
+export function loadD4hRoster(): Promise<D4HRoster | null> {
+    return resolveRoster({
+        server: () => std('/api/d4h/roster', { timeout: SERVER_TIMEOUT_MS }),
+        saved: savedRoster,
+        save: saveRoster,
+        browser: () => browserValue<D4HRoster>(D4H_ROSTER_KEY),
+    });
 }
 
-/** D4H KV members when Settings D4H personnel is on; otherwise the uploaded list. */
+export function loadD4hMeta(): Promise<D4HRosterMeta | null> {
+    return resolveMeta({
+        server: () => std('/api/d4h/meta', { timeout: SERVER_TIMEOUT_MS }),
+        saved: async () => (await savedRoster())?.meta ?? null,
+        browser: () => browserValue<D4HRosterMeta>(D4H_META_KEY),
+    });
+}
+
+/** D4H members when Settings D4H personnel is on; otherwise the uploaded list. */
 export async function loadEffectiveMembers(): Promise<D4HMember[]> {
     const settings = loadPluginSettings();
     const roster = settings.useD4hPersonnel ? await loadD4hRoster() : null;
