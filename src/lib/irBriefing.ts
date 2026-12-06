@@ -1,7 +1,7 @@
 /** IR Briefing form model and mission data loading. */
 
-import Subscription from '../../../../src/base/subscription.ts';
-import { formatCoordPair } from '../../../../src/utils/coordinateFormat.ts';
+import Subscription from '../host/subscription.ts';
+import { formatCoordPair } from '../host/coordinate-format.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import { parseCoordinates } from './coords.ts';
 import { resolveDefaultIpp, resolveDisplayedIpp } from './defaultIpp.ts';

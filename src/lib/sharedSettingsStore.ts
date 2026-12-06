@@ -3,7 +3,7 @@
  * Subscription), so it carries over unchanged to a runtime plugin bundle.
  */
 
-import { server } from '../../../../src/std.ts';
+import { server } from '../host/std.ts';
 import {
     MissionPropertyError,
     createMissionPropertyClient,

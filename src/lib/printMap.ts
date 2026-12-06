@@ -4,7 +4,7 @@
  * north-up, read back as a JPEG. The user's own map is never moved.
  */
 
-import { useMapStore } from '../../../../src/stores/map.ts';
+import { useMapStore } from '../host/map-store.ts';
 import {
     metersPerPixel,
     PX_PER_PT,

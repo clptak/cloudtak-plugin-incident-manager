@@ -98,7 +98,7 @@
 
 <script setup lang='ts'>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { getActivePinia } from 'pinia';
+import { getActivePinia } from '../host/pinia.ts';
 import {
     IconChevronRight,
     IconFileText,
@@ -106,7 +106,7 @@ import {
     IconTarget,
 } from '@tabler/icons-vue';
 import { TablerDropdown } from '@tak-ps/vue-tabler';
-import { useMapStore } from '../../../../src/stores/map.ts';
+import { useMapStore } from '../host/map-store.ts';
 import IncidentManagerTaskbarChip from './IncidentManagerTaskbarChip.vue';
 import LpbTaskbarChip from './LpbTaskbarChip.vue';
 import TaskbarChipButton from './TaskbarChipButton.vue';

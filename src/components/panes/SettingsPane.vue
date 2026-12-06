@@ -1397,8 +1397,8 @@ import {
     TablerToggle,
 } from '@tak-ps/vue-tabler';
 import NumberedTextList from '../NumberedTextList.vue';
-import GroupSelect from '../../../../../src/components/CloudTAK/util/GroupSelect.vue';
-import { useMapStore } from '../../../../../src/stores/map.ts';
+import GroupSelect from '../../host/group-select.ts';
+import { useMapStore } from '../../host/map-store.ts';
 import { availableDefaults, type ChannelLike } from '../../lib/channelDefaults.ts';
 import { usePluginSettings } from '../../composables/usePluginSettings.ts';
 import { loadD4hRoster } from '../../lib/d4hRoster.ts';

@@ -10,7 +10,7 @@
  */
 
 import { reactive } from 'vue';
-import { useMapStore } from '../../../../src/stores/map.ts';
+import { useMapStore } from '../host/map-store.ts';
 import {
     fitFrame,
     paperScale,

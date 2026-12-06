@@ -78,7 +78,7 @@ export function buildTemplateKeywords(
 export async function listMissionTemplates(
     opts: { filter?: string; limit?: number } = {},
 ): Promise<MissionTemplateItem[]> {
-    const { server } = await import('../../../../src/std.ts');
+    const { server } = await import('../host/std.ts');
     const res = await server.GET('/api/template/mission', {
         params: {
             query: {
@@ -105,7 +105,7 @@ export async function listMissionTemplateLogs(
     templateId: string,
 ): Promise<MissionTemplateLogItem[]> {
     const { default: MissionTemplateLogs } = await import(
-        '../../../../src/base/mission-template-logs.ts'
+        '../host/mission-template-logs.ts'
     );
     const logs = new MissionTemplateLogs(templateId);
     const items = await logs.list({ refresh: true });

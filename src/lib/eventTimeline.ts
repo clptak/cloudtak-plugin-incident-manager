@@ -11,8 +11,8 @@
  * event, and CloudTAK cores older than 13.122.0, are skipped silently.
  */
 
-import { server } from '../../../../src/std.ts';
-import ProfileConfig from '../../../../src/base/profile.ts';
+import { server } from '../host/std.ts';
+import ProfileConfig from '../host/profile.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import {
     logTimelineEntry,

@@ -25,7 +25,7 @@
 
 <script setup lang='ts'>
 import { IconMountain } from '@tabler/icons-vue';
-import FloatingPane from '../../../../../src/components/CloudTAK/util/FloatingPane.vue';
+import FloatingPane from '../../host/floating-pane.ts';
 import WisarToolsPane from './WisarToolsPane.vue';
 
 defineProps({

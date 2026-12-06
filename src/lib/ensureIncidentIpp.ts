@@ -4,7 +4,7 @@
  * and a best-effort copy onto the current OP.
  */
 
-import type { Feature } from '../../../../src/types.ts';
+import type { Feature } from '../host/types.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import { currentOpPeriod } from '../domain/registry.ts';
 import {

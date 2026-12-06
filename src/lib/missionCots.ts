@@ -1,4 +1,4 @@
-import type { Feature } from '../../../../src/types.ts';
+import type { Feature } from '../host/types.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import { loadIncidentSubscription, loadSchemaSubscription } from './incidentSubscription.ts';
 

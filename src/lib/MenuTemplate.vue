@@ -171,7 +171,7 @@ import {
 
 import { useRouter } from 'vue-router'
 import { computed } from 'vue';
-import { useAppStore } from '../../../../src/stores/app.ts';
+import { useAppStore } from '../host/app-store.ts';
 
 const router = useRouter()
 const appStore = useAppStore();

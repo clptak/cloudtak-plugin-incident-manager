@@ -416,7 +416,7 @@ import {
     TablerEnum,
     TablerInlineAlert,
 } from '@tak-ps/vue-tabler';
-import type { Feature } from '../../../../../../src/types.ts';
+import type { Feature } from '../../../host/types.ts';
 import { useIncident } from '../../../composables/useIncident.ts';
 import { usePluginSettings } from '../../../composables/usePluginSettings.ts';
 import {

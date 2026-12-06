@@ -4,7 +4,7 @@
  * store directly, like floatMinimize.ts, so the pane gets its own titled shell.
  */
 import { defineAsyncComponent, markRaw } from 'vue';
-import { useFloatStore } from '../../../../src/stores/float.ts';
+import { useFloatStore } from '../host/float-store.ts';
 
 export const WISAR_TOOLS_UID = 'incident-manager-wisar-tools';
 

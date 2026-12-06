@@ -1,4 +1,4 @@
-import KV from '../../../../src/base/kv.ts';
+import KV from '../host/kv.ts';
 import { loadPluginSettings } from './pluginSettings.ts';
 import { selectEffectiveMembers } from './personnel.ts';
 import type {

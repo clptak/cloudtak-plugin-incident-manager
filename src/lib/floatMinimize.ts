@@ -1,7 +1,7 @@
 import { createApp, markRaw, type App } from 'vue';
-import type { PluginAPI } from '../../../../plugin.ts';
-import { useFloatStore } from '../../../../src/stores/float.ts';
-import { useAppStore } from '../../../../src/stores/app.ts';
+import type { PluginAPI } from '../host/types.ts';
+import { useFloatStore } from '../host/float-store.ts';
+import { useAppStore } from '../host/app-store.ts';
 import { isPopoutOpen, focusPopout } from './popout.ts';
 import { CHIP_BAR_ROOT_ID } from './chipBarPosition.ts';
 import IncidentManagerChipBar from '../components/IncidentManagerChipBar.vue';

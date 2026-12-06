@@ -1,5 +1,5 @@
 import { computed } from 'vue';
-import { getRuntimeToken } from '../../../../src/std.ts';
+import { getRuntimeToken } from '../host/std.ts';
 import { createWisarClient, type WisarClient } from '../lib/wisar.ts';
 import { usePluginSettings } from './usePluginSettings.ts';
 

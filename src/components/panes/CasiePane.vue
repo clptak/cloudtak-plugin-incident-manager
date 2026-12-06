@@ -832,7 +832,7 @@ import {
     type OpHistory,
     type Scenario,
 } from '../../domain/history.ts';
-import Subscription from '../../../../../src/base/subscription.ts';
+import Subscription from '../../host/subscription.ts';
 import { flyToFeature } from '../../lib/flyToFeature.ts';
 import { schemaMission } from '../../lib/incidentSubscription.ts';
 import { deletePolygonFromMission, pushPolygonToMission } from '../../lib/missionFeatures.ts';

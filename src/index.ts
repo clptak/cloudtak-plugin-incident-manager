@@ -1,7 +1,7 @@
 import type { App } from 'vue';
 import { defineAsyncComponent, defineComponent, h, markRaw, onMounted } from 'vue';
-import type { PluginAPI, PluginInstance, PluginStatic } from '../../../plugin.ts';
-import { useAppStore } from '../../../src/stores/app.ts';
+import type { PluginAPI, PluginInstance, PluginStatic } from './host/types.ts';
+import { useAppStore } from './host/app-store.ts';
 import { IconTarget } from '@tabler/icons-vue';
 import MenuTemplate from './lib/MenuTemplate.vue';
 import {

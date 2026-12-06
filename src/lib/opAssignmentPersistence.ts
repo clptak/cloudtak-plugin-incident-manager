@@ -6,7 +6,7 @@
  * - OpFeaturePublisher: re-publish that feature into the OP sync.
  */
 
-import Subscription from '../../../../src/base/subscription.ts';
+import Subscription from '../host/subscription.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import type { OpAssignment, OpPeriodRegistryEntry } from '../domain/entities.ts';
 import type {

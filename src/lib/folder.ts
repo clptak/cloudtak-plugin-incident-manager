@@ -7,10 +7,10 @@
  * 1. CoT dest `path` = layer UID at send time (atomic; same as CloudTAK ETL)
  * 2. `attachFeatures` after the CoT is in the mission (races if called too soon)
  */
-import type Subscription from '../../../../src/base/subscription.ts';
-import { db } from '../../../../src/database.ts';
-import { server } from '../../../../src/std.ts';
-import type { Feature, MissionLayer } from '../../../../src/types.ts';
+import type Subscription from '../host/subscription.ts';
+import { db } from '../host/database.ts';
+import { server } from '../host/std.ts';
+import type { Feature, MissionLayer } from '../host/types.ts';
 
 export function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));

@@ -1612,10 +1612,10 @@ import { useIncidentChanges } from '../../../composables/useIncidentChanges.ts';
 import { OP_LIST_PREFIXES, touchesPrefixes } from '../../../lib/screenKeys.ts';
 import { IconAlertTriangle, IconChevronDown, IconChevronRight, IconFileTypePdf, IconRoute, IconTrash } from '@tabler/icons-vue';
 import { TablerBorder, TablerEnum, TablerInlineAlert, TablerInput } from '@tak-ps/vue-tabler';
-import OverlayManager from '../../../../../../src/base/overlay.ts';
-import { useMapStore } from '../../../../../../src/stores/map.ts';
-import { server } from '../../../../../../src/std.ts';
-import GroupSelect from '../../../../../../src/components/CloudTAK/util/GroupSelect.vue';
+import OverlayManager from '../../../host/overlay.ts';
+import { useMapStore } from '../../../host/map-store.ts';
+import { server } from '../../../host/std.ts';
+import GroupSelect from '../../../host/group-select.ts';
 import { useIncident, type ActiveMission } from '../../../composables/useIncident.ts';
 import { usePluginSettings } from '../../../composables/usePluginSettings.ts';
 import type {
@@ -1625,7 +1625,7 @@ import type {
     OpAssignment,
     OpPeriodRegistryEntry,
 } from '../../../domain/entities.ts';
-import ProfileConfig from '../../../../../../src/base/profile.ts';
+import ProfileConfig from '../../../host/profile.ts';
 import {
     appendIcs204aLine,
     fromLocalInput,
@@ -1682,7 +1682,7 @@ import {
 import { addClueToMission, CLUE_AUTHENTICITY_OPTIONS } from '../../../lib/cluePersistence.ts';
 import IapBuilder from './IapBuilder.vue';
 import { createDebriefStore } from '../../../lib/debriefPersistence.ts';
-import Subscription from '../../../../../../src/base/subscription.ts';
+import Subscription from '../../../host/subscription.ts';
 import { flyToFeature } from '../../../lib/flyToFeature.ts';
 import { areaSqMi, formatSqMi } from '../../../lib/geometryArea.ts';
 import { loadSchemaSubscription, schemaMission } from '../../../lib/incidentSubscription.ts';

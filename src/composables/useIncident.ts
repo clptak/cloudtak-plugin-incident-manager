@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue';
-import { useMapStore } from '../../../../src/stores/map.ts';
-import OverlayManager from '../../../../src/base/overlay.ts';
-import Subscription from '../../../../src/base/subscription.ts';
+import { useMapStore } from '../host/map-store.ts';
+import OverlayManager from '../host/overlay.ts';
+import Subscription from '../host/subscription.ts';
 import {
     parseIncidentTypeFromRecord,
     SEARCH_ONLY_NAV_KEYS,

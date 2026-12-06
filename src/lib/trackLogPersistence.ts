@@ -12,7 +12,7 @@
  * - a LineString already drawn on the map, picked from a candidate list.
  */
 
-import Subscription from '../../../../src/base/subscription.ts';
+import Subscription from '../host/subscription.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import type { DebriefRecord, OpPeriodRegistryEntry } from '../domain/entities.ts';
 import type { MissionContentsUploader, TrackLogPublisher } from '../domain/ports.ts';

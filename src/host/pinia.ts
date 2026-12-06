@@ -1,0 +1,1 @@
+export { getActivePinia } from 'pinia';

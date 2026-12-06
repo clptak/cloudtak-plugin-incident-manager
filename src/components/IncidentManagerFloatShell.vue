@@ -30,7 +30,7 @@
 
 <script setup lang='ts'>
 import { IconTarget } from '@tabler/icons-vue';
-import FloatingPane from '../../../../src/components/CloudTAK/util/FloatingPane.vue';
+import FloatingPane from '../host/floating-pane.ts';
 import MinimizePaneAction from './MinimizePaneAction.vue';
 import PopoutPaneAction from './PopoutPaneAction.vue';
 import IncidentManagerPane from './IncidentManagerPane.vue';

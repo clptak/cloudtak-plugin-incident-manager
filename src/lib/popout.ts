@@ -12,7 +12,7 @@
  */
 import { createApp } from 'vue';
 import type { App as VueApp } from 'vue';
-import type { PluginAPI } from '../../../../plugin.ts';
+import type { PluginAPI } from '../host/types.ts';
 
 export const POPOUT_WINDOW_NAME = 'incident-manager-popout';
 const POPOUT_ROOT_ID = 'incident-manager-popout-root';
