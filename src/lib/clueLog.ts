@@ -8,6 +8,7 @@
 import Subscription from '../host/subscription.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import type { OpPeriodRegistryEntry } from '../domain/entities.ts';
+import { listLogs, loadSubscription } from './offline.ts';
 
 export const CLUE_LOG_KEYWORD = 'clue-log';
 
@@ -134,11 +135,11 @@ export async function listTrackedClues(
     const seen = new Set<string>();
     for (const source of clueSources(mission, registry)) {
         try {
-            const sub = await Subscription.load(source.guid, {
+            const sub = await loadSubscription(source.guid, {
                 missiontoken: source.token || undefined,
                 reload: false,
             });
-            const logs = await sub.log.list({ refresh: true }) as LogLike[];
+            const logs = await listLogs(sub) as LogLike[];
             for (const log of logs) {
                 const entry = parseClueLog(log);
                 const logId = String(log.id ?? '');
@@ -186,7 +187,7 @@ export async function createClueLog(
     target: { guid: string; token?: string },
     entry: ClueLogEntry,
 ): Promise<ClueLogWrite> {
-    const sub = await Subscription.load(target.guid, {
+    const sub = await loadSubscription(target.guid, {
         missiontoken: target.token || undefined,
         subscribed: true,
         reload: false,
@@ -211,7 +212,7 @@ export async function updateClueLog(clue: TrackedClue, patch: {
         validation: patch.validation ?? clue.validation,
         disposition: patch.disposition !== undefined ? patch.disposition : clue.disposition,
     };
-    const sub = await Subscription.load(clue.sourceGuid, {
+    const sub = await loadSubscription(clue.sourceGuid, {
         missiontoken: clue.sourceToken || undefined,
         reload: false,
     });

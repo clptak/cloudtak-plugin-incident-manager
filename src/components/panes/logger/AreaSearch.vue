@@ -1682,7 +1682,6 @@ import {
 import { addClueToMission, CLUE_AUTHENTICITY_OPTIONS } from '../../../lib/cluePersistence.ts';
 import IapBuilder from './IapBuilder.vue';
 import { createDebriefStore } from '../../../lib/debriefPersistence.ts';
-import Subscription from '../../../host/subscription.ts';
 import { flyToFeature } from '../../../lib/flyToFeature.ts';
 import { areaSqMi, formatSqMi } from '../../../lib/geometryArea.ts';
 import { loadSchemaSubscription, schemaMission } from '../../../lib/incidentSubscription.ts';
@@ -1720,6 +1719,7 @@ import { drawnSegmentUids, UNDRAWN_EXPLAINER } from '../../../lib/declaredSegmen
 import { letterScaleClass, letterScaleLegendClass } from '../../../lib/letterScale.ts';
 import { localDateTimeLabel } from '../../../lib/localTime.ts';
 import '../../letterScale.css';
+import { loadSubscription } from '../../../lib/offline.ts';
 
 const { activeMission, isSearchIncident } = useIncident();
 const { searchOpTemplateId } = usePluginSettings();
@@ -2057,7 +2057,7 @@ async function loadPickItems(): Promise<void> {
     }
     loadingPickItems.value = true;
     try {
-        const sub = await Subscription.load(op.guid, { missiontoken: op.ownerToken || undefined, reload: false });
+        const sub = await loadSubscription(op.guid, { missiontoken: op.ownerToken || undefined, reload: false });
         const feats = await sub.feature.list({ refresh: true }) as unknown as Parameters<typeof ics204aMapItems>[0];
         // Leave out the assignment polygons and the GPS tracks already filed.
         const exclude = referencedTrackUids(debriefs.value);
@@ -2557,7 +2557,7 @@ async function incidentCategory(): Promise<string> {
     if (!mission) return 'search';
     if (mission.incidentType) return mission.incidentType;
     try {
-        const sub = await Subscription.load(mission.guid, {
+        const sub = await loadSubscription(mission.guid, {
             missiontoken: mission.missionToken || undefined,
             reload: false,
         });
@@ -2775,7 +2775,7 @@ async function loadCluePoints(): Promise<void> {
     const op = currentOp.value;
     if (!op) return;
     try {
-        const sub = await Subscription.load(op.guid, {
+        const sub = await loadSubscription(op.guid, {
             missiontoken: op.ownerToken || undefined,
             reload: false,
         });
@@ -2916,7 +2916,7 @@ async function loadRemainderCandidates(): Promise<void> {
         const seen = new Set<string>();
         for (const source of sources) {
             try {
-                const sub = await Subscription.load(source.guid, {
+                const sub = await loadSubscription(source.guid, {
                     missiontoken: source.token || undefined,
                     reload: false,
                 });

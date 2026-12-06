@@ -3,6 +3,7 @@ import Subscription from '../host/subscription.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import { registryFromSchemaValue } from '../domain/registry.ts';
 import { loadMissionSchema } from './missionSchema.ts';
+import { listLogs, loadSubscription } from './offline.ts';
 
 /** CloudTAK session bearer token (not the mission password/token). */
 export async function sessionToken(): Promise<string> {
@@ -23,7 +24,7 @@ export async function loadIncidentSubscription(
         reload?: boolean;
     },
 ): Promise<Subscription> {
-    const sub = await Subscription.load(mission.guid, {
+    const sub = await loadSubscription(mission.guid, {
         missiontoken: missionAuthToken(mission),
         subscribed: true,
         // Default false: full refresh pulls mission layers and throws
@@ -91,7 +92,7 @@ type IncidentLogs = Awaited<ReturnType<Subscription['log']['list']>>;
  */
 export async function listAllIncidentLogs(mission: ActiveMission): Promise<IncidentLogs> {
     const sub = await loadIncidentSubscription(mission);
-    const merged: IncidentLogs = [...await sub.log.list({ refresh: true })];
+    const merged: IncidentLogs = [...await listLogs(sub)];
     if (!mission.mgmt) return merged;
 
     const seen = new Set(merged.map((l) => String(l.id)));
@@ -107,7 +108,7 @@ export async function listAllIncidentLogs(mission: ActiveMission): Promise<Incid
     let registryGuids: { guid: string; ownerToken?: string }[];
     try {
         const schemaSub = await loadSchemaSubscription(mission);
-        add(await schemaSub.log.list({ refresh: true }));
+        add(await listLogs(schemaSub));
         // OP registry lives in the mgmt schema — read it for the OP syncs.
         const { schema } = await loadMissionSchema(schemaSub);
         registryGuids = registryFromSchemaValue(schema.tak_missions);
@@ -117,11 +118,11 @@ export async function listAllIncidentLogs(mission: ActiveMission): Promise<Incid
 
     for (const op of registryGuids) {
         try {
-            const opSub = await Subscription.load(op.guid, {
+            const opSub = await loadSubscription(op.guid, {
                 missiontoken: op.ownerToken || undefined,
                 reload: false,
             });
-            add(await opSub.log.list({ refresh: true }));
+            add(await listLogs(opSub));
         } catch {
             /* OP sync unreachable (deleted / no access) — skip */
         }

@@ -359,6 +359,7 @@ import {
     type ObjectiveRow,
     type SavedObjectiveRow,
 } from '../../../lib/incidentPost.ts';
+import { listLogs } from '../../../lib/offline.ts';
 
 const { activeMission, requireActiveMission } = useIncident();
 
@@ -502,7 +503,7 @@ async function loadRows(): Promise<void> {
     loading.value = true;
     try {
         const sub = await loadSchemaSubscription(activeMission.value);
-        const logs = await sub.log.list({ refresh: true });
+        const logs = await listLogs(sub);
 
         const fresh = blankObjectiveRows();
         fresh[0].objective = '';

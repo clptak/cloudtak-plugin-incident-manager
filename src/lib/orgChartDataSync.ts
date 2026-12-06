@@ -12,6 +12,7 @@ import {
 } from './orgChartExport.ts';
 import type { HastyTreeNode } from './hastyTeamTree.ts';
 import { treeHasContent } from './hastyTeamTree.ts';
+import { listLogs } from './offline.ts';
 
 /** Mission log body with optional CoT linkage (DataSync entryUid). */
 interface OrgChartLogWriteBody {
@@ -58,7 +59,7 @@ export async function syncOrgChartToDataSync(
 
     const sub = await loadIncidentSubscription(mission);
     const missionToken = subscriptionMissionToken(sub, mission);
-    const logs = await sub.log.list({ refresh: true });
+    const logs = await listLogs(sub);
     const existing = existingOrgLogs(logs);
 
     let created = 0;

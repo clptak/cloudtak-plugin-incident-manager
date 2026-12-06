@@ -6,7 +6,6 @@
  * - OpFeaturePublisher: re-publish that feature into the OP sync.
  */
 
-import Subscription from '../host/subscription.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import type { OpAssignment, OpPeriodRegistryEntry } from '../domain/entities.ts';
 import type {
@@ -24,6 +23,7 @@ import {
 } from './missionFeatures.ts';
 import { loadMissionSchema, saveMissionSchema, type MissionSchema } from './missionSchema.ts';
 import { isAssignmentKind } from '../domain/assignmentKind.ts';
+import { listLogs, loadSubscription } from './offline.ts';
 
 export function opAssignmentsFromSchema(schema: MissionSchema): OpAssignment[] {
     const raw = (schema.incident_response as Record<string, unknown>).op_assignments;
@@ -227,7 +227,7 @@ export function createSegmentGeometrySource(
             }
             for (const op of feat ? [] : registry) {
                 try {
-                    const opSub = await Subscription.load(op.guid, {
+                    const opSub = await loadSubscription(op.guid, {
                         missiontoken: op.ownerToken || undefined,
                         reload: false,
                     });
@@ -271,7 +271,7 @@ export async function listAssignableFeatures(
     if (op) {
         sources.push({
             label: `OP${op.opNumber}`,
-            load: () => Subscription.load(op.guid, {
+            load: () => loadSubscription(op.guid, {
                 missiontoken: op.ownerToken || undefined,
                 reload: false,
             }),
@@ -327,7 +327,7 @@ async function findIppFeature(mission: ActiveMission): Promise<PointFeatureLike 
     let ippUid = '';
     try {
         const planningSub = await loadSchemaSubscription(mission);
-        const logs = await planningSub.log.list({ refresh: true });
+        const logs = await listLogs(planningSub);
         for (const log of logs) {
             const keywords = (log as { keywords?: string[] }).keywords;
             if (!keywords?.includes('search-area')) continue;
@@ -384,7 +384,7 @@ export async function publishIppToOp(
     const callsign = ipp.properties?.callsign ?? 'IPP';
     let uid = '';
     try {
-        const opSub = await Subscription.load(op.guid, {
+        const opSub = await loadSubscription(op.guid, {
             missiontoken: op.ownerToken || undefined,
             reload: false,
         });
@@ -417,7 +417,7 @@ export async function publishIppToOp(
 /** True when the uid is present in the OP mission's feature list. */
 async function verifyInMission(op: OpPeriodRegistryEntry, uid: string): Promise<boolean> {
     try {
-        const sub = await Subscription.load(op.guid, {
+        const sub = await loadSubscription(op.guid, {
             missiontoken: op.ownerToken || undefined,
             reload: false,
         });

@@ -8,12 +8,13 @@
  * - the owner token from create MUST be persisted (registry, Sworn-side).
  */
 
-import Subscription from '../host/subscription.ts';
 import { server } from '../host/std.ts';
 import type { OpPeriodRegistryEntry } from '../domain/entities.ts';
 import type { OpPeriodGateway } from '../domain/ports.ts';
 import { sameChannels } from '../domain/registry.ts';
 import { ensureMissionFolder } from './folder.ts';
+import { loadSubscription } from './offline.ts';
+import { assertWritable } from './savedData.ts';
 
 function authHeaders(op: OpPeriodRegistryEntry): Record<string, string> {
     return op.ownerToken ? { MissionAuthorization: op.ownerToken } : {};
@@ -46,6 +47,7 @@ export function createOpPeriodGateway(): OpPeriodGateway {
             // No keywords on create: node-tak sets them with a second request
             // and returns THAT response, which has no token - the owner token
             // would be lost. Keywords are set afterwards with the token.
+            assertWritable();
             const res = await server.POST('/api/marti/mission', {
                 body: {
                     name: op.name,
@@ -76,6 +78,7 @@ export function createOpPeriodGateway(): OpPeriodGateway {
         },
 
         async setSubscriberRole(op, subscriber) {
+            assertWritable();
             const res = await server.PUT('/api/marti/missions/{:guid}/role', {
                 params: { path: { ':guid': op.name } },
                 headers: authHeaders(op),
@@ -114,6 +117,7 @@ export function createOpPeriodGateway(): OpPeriodGateway {
             // By guid, not name: with no owner token saved (OPs created before
             // the token fix), CloudTAK falls back to the caller's own stored
             // subscription token, which it can only find by mission guid.
+            assertWritable();
             const res = await server.PATCH('/api/marti/missions/{:guid}', {
                 params: { path: { ':guid': op.guid } },
                 headers: authHeaders(op),
@@ -143,7 +147,7 @@ export function createOpPeriodGateway(): OpPeriodGateway {
             // the OP owner token — the manager is not necessarily subscribed
             // to the OP sync, and without the token the request rides the
             // mission defaultRole (Phase 0 finding).
-            const sub = await Subscription.load(op.guid, {
+            const sub = await loadSubscription(op.guid, {
                 missiontoken: op.ownerToken || undefined,
                 reload: false,
             });

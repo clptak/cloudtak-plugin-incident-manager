@@ -224,7 +224,6 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { TablerBorder, TablerInlineAlert, TablerInput } from '@tak-ps/vue-tabler';
 import { IconBan, IconCamera, IconCheck, IconFlag, IconHourglass, IconPackage, IconX } from '@tabler/icons-vue';
 import ChoiceToggle, { type ChoiceToggleOption } from '../../ChoiceToggle.vue';
-import Subscription from '../../../host/subscription.ts';
 import ProfileConfig from '../../../host/profile.ts';
 import { useIncident } from '../../../composables/useIncident.ts';
 import type { OpPeriodRegistryEntry } from '../../../domain/entities.ts';
@@ -245,6 +244,7 @@ import { timelineLog } from '../../../lib/eventTimeline.ts';
 import { flyToFeature } from '../../../lib/flyToFeature.ts';
 import { createRegistryStore } from '../../../lib/registryPersistence.ts';
 import { localDateTimeLabel } from '../../../lib/localTime.ts';
+import { loadSubscription } from '../../../lib/offline.ts';
 
 const { activeMission } = useIncident();
 
@@ -324,7 +324,7 @@ async function loadMarkers(): Promise<void> {
         const seen = new Set<string>();
         for (const source of clueSources(mission, registry.value)) {
             try {
-                const sub = await Subscription.load(source.guid, {
+                const sub = await loadSubscription(source.guid, {
                     missiontoken: source.token || undefined,
                     reload: false,
                 });

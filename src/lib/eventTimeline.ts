@@ -31,6 +31,7 @@ import { loadSchemaSubscription } from './incidentSubscription.ts';
 import { loadMissionSchema } from './missionSchema.ts';
 import { resourceStatusLabel, type ResourceAssignment } from './resourceAssignments.ts';
 import type { WorkAssignment } from './workAssignments.ts';
+import { assertWritable } from './savedData.ts';
 
 const TARGET_TTL_MS = 60_000;
 
@@ -121,6 +122,7 @@ function syncName(mission: ActiveMission, t: IncidentTargets, guid: string): str
 }
 
 async function upsert(eventId: string, entries: TimelineEntry[]): Promise<void> {
+    assertWritable();
     const res = await server.PUT('/api/core/entity/{:entity}/timeline', {
         params: { path: { ':entity': eventId } },
         body: { entries } as never,

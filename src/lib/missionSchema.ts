@@ -21,6 +21,8 @@ import { createMissionPropertyClient } from './missionProperties.ts';
 import { cloudtakPropertyTransport } from './missionPropertiesTransport.ts';
 import { createSchemaPropertyBackend } from './schemaPropertyBackend.ts';
 import { recordingClient } from './liveIncident.ts';
+import { keepSchema, savedSchema, serverUnreachable } from './offline.ts';
+import { assertWritable, loadOrSaved } from './savedData.ts';
 
 /**
  * TAK Server 5.9+ Mission Properties backend. Only used for missions that
@@ -477,7 +479,26 @@ export function findLatestSchemaLog(logs: SchemaLogLike[]): { logId: string; sch
     return best ? { logId: best.logId, schema: best.schema } : null;
 }
 
-export async function loadMissionSchema(sub: LoadedSubLike): Promise<LoadedMissionSchema> {
+/**
+ * The incident's schema from the server; while it cannot be reached, the copy
+ * kept from the last load or save, with saving refused until a reload (#61).
+ */
+export function loadMissionSchema(sub: LoadedSubLike): Promise<LoadedMissionSchema> {
+    return loadOrSaved<LoadedMissionSchema>({
+        load: async () => {
+            const loaded = await loadFromServer(sub);
+            void keepSchema(sub.guid, loaded.schema);
+            return loaded;
+        },
+        unreachable: () => serverUnreachable(sub.guid, (sub as { missiontoken?: string }).missiontoken),
+        saved: async () => {
+            const copy = await savedSchema(sub.guid);
+            return copy ? { value: { schema: copy.schema }, savedAt: copy.savedAt } : null;
+        },
+    });
+}
+
+async function loadFromServer(sub: LoadedSubLike): Promise<LoadedMissionSchema> {
     if (sub.fetch) await sub.fetch();
 
     const fromKeys = await schemaPropertyBackend.load(sub.guid);
@@ -538,7 +559,9 @@ export async function saveMissionSchema(
     schema: MissionSchema,
     opts?: SaveMissionSchemaOpts,
 ): Promise<SavedMissionSchema> {
+    assertWritable();
     if (await schemaPropertyBackend.save(sub.guid, schema, opts?.missionToken)) {
+        void keepSchema(sub.guid, schema);
         return {};
     }
 
@@ -587,5 +610,6 @@ export async function saveMissionSchema(
         }
     }
 
+    void keepSchema(sub.guid, schema);
     return { contentHash: latest?.hash };
 }

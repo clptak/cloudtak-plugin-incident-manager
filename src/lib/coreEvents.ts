@@ -42,6 +42,7 @@ import { loadSchemaSubscription, schemaMissionToken } from './incidentSubscripti
 import { parseCadImport } from './mpsParser.ts';
 import { loadMissionSchema, saveMissionSchema, type MissionSchema } from './missionSchema.ts';
 import { createRegistryStore } from './registryPersistence.ts';
+import { assertWritable } from './savedData.ts';
 
 export type { EventSummary } from '../domain/coreEvent.ts';
 
@@ -110,6 +111,7 @@ export async function listEvents(channels?: number[]): Promise<EventSummary[]> {
 type PatchBody = Record<string, unknown>;
 
 async function patchEvent(id: string, body: PatchBody): Promise<EventSummary> {
+    assertWritable();
     const res = await server.PATCH('/api/core/event/{:event}', {
         params: { path: { ':event': id } },
         body: body as never,
@@ -126,6 +128,7 @@ async function setExternalIds(id: string, ids: { system: string; value: string }
 /** Put the event in the Nominated column of every board it is shared to. */
 async function nominate(event: EventSummary): Promise<void> {
     for (const column of columnsToNominate(event)) {
+        assertWritable();
         const res = await server.PUT('/api/board/event', { body: { column, event: event.id } as never });
         if (res.error) fail('Could not nominate the event', res.error);
     }
@@ -204,6 +207,7 @@ async function createMgmtEvent(input: CadEventInput, missions: EventMission[]): 
         iconMap: eventIconMap(),
         utcOffset: cadUtcOffset(),
     });
+    assertWritable();
     const res = await server.POST('/api/core/event', { body: plan.body as never });
     if (res.error) fail('Could not create the event', res.error);
     const id = (res.data as unknown as EventSummary).id;
@@ -228,6 +232,7 @@ async function createFormEvent(input: FormEventInput, missions: EventMission[]):
         missions,
         iconMap: eventIconMap(),
     });
+    assertWritable();
     const res = await server.POST('/api/core/event', { body: plan.body as never });
     if (res.error) fail('Could not create the event', res.error);
     const event = await getEvent((res.data as unknown as EventSummary).id);
@@ -364,6 +369,7 @@ export async function startFieldEvent(
         started: op.activatedAt ?? op.openedAt ?? new Date().toISOString(),
         iconMap: eventIconMap(),
     });
+    assertWritable();
     const res = await server.POST('/api/core/event', { body: body as never });
     if (res.error) fail('Could not create the field event', res.error);
     const event = await getEvent((res.data as unknown as EventSummary).id);

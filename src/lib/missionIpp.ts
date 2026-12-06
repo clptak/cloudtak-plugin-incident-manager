@@ -1,6 +1,6 @@
-import Subscription from '../host/subscription.ts';
 import type { Feature } from '../host/types.ts';
 import { parseCoordinates } from './coords.ts';
+import { listLogs, loadSubscription } from './offline.ts';
 
 const SEARCH_AREA_KEYWORD = 'search-area';
 const IPP_AREA_KEY = 'ipp';
@@ -30,13 +30,13 @@ export async function resolveMissionIppLocation(
     missionGuid: string,
     missionToken?: string,
 ): Promise<string> {
-    const sub = await Subscription.load(missionGuid, {
+    const sub = await loadSubscription(missionGuid, {
         missiontoken: missionToken || undefined,
         reload: false,
     });
 
     const feats = await sub.feature.list({ refresh: true });
-    const logs = await sub.log.list({ refresh: true });
+    const logs = await listLogs(sub);
 
     let ippUid = '';
     for (const log of logs) {

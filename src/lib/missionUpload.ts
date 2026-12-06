@@ -1,5 +1,6 @@
 import { Preferences } from '../host/preferences.ts';
 import { server, stdurl } from '../host/std.ts';
+import { assertWritable } from './savedData.ts';
 
 function bytesToArrayBuffer(data: Uint8Array): ArrayBuffer {
     return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
@@ -79,6 +80,7 @@ export async function uploadMissionFile(
         missionToken?: string;
     },
 ): Promise<string | undefined> {
+    assertWritable();
     const { value: token } = await Preferences.get({ key: 'token' });
     const url = stdurl(`/api/marti/missions/${missionGuid}/upload`);
     url.searchParams.set('name', filename);

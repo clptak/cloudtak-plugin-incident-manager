@@ -10,6 +10,7 @@ import {
     type MissionSchema,
 } from './missionSchema.ts';
 import { emptyTree, treeHasContent, type HastyTreeNode } from './hastyTeamTree.ts';
+import { listLogs } from './offline.ts';
 
 /** Legacy mission-log keyword from an earlier build; removed on load when found. */
 export const ORG_CHART_TREE_KEYWORD = 'assignments-org-chart';
@@ -65,7 +66,7 @@ async function deleteLegacyOrgChartLogs(
 ): Promise<number> {
     if (!sub.log.delete) return 0;
 
-    const logs = await sub.log.list({ refresh: true });
+    const logs = await listLogs(sub);
     let removed = 0;
     for (const log of logs) {
         const keywords = normalizeLogKeywords(log.keywords);
@@ -91,7 +92,7 @@ export async function loadOrgChartFromMission(
     let migratedFromLog = false;
 
     if (!treeHasContent(tree)) {
-        const logs = await sub.log.list({ refresh: true });
+        const logs = await listLogs(sub);
         const legacyTree = latestOrgChartFromLogs(logs);
         if (legacyTree && treeHasContent(legacyTree)) {
             tree = legacyTree;

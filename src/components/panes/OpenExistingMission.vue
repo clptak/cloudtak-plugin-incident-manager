@@ -119,6 +119,7 @@ import {
     parseIncidentTypeFromRecord,
 } from '../../lib/incidentType.ts';
 import { resolveIncidentTypeFromFamily } from '../../lib/incidentTypeResolve.ts';
+import { loadSubscription } from '../../lib/offline.ts';
 
 const mapStore = useMapStore();
 const { activeMission, setActiveMission } = useIncident();
@@ -205,7 +206,7 @@ async function openMission(mission: Mission, usePassword = false): Promise<void>
         // Persist the fresh token into the local subscription DB without a full
         // layer refresh (reload:true was failing open for stale tokens).
         if (fetchedToken) {
-            const loaded = await Subscription.load(mission.guid, {
+            const loaded = await loadSubscription(mission.guid, {
                 missiontoken: fetchedToken,
                 subscribed: true,
                 reload: false,
@@ -255,7 +256,7 @@ async function openMission(mission: Mission, usePassword = false): Promise<void>
                         token: mgmtToken,
                     });
                 }
-                const mgmtSub = await Subscription.load(mgmtData.guid, {
+                const mgmtSub = await loadSubscription(mgmtData.guid, {
                     missiontoken: mgmtToken || undefined,
                     subscribed: true,
                     reload: false,
