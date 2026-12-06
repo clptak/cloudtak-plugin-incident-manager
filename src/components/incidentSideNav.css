@@ -29,6 +29,11 @@
     margin: 0.35rem 0;
 }
 
+/* In a short pane the slide-out's sections keep some height and it scrolls as a whole (#51). */
+#incident-manager-nav .incident-nav-scroll {
+    min-height: 8rem;
+}
+
 .incident-side-nav .incident-nav-item.incident-nav-primary,
 .incident-side-nav .incident-nav-item.incident-nav-settings {
     display: flex;

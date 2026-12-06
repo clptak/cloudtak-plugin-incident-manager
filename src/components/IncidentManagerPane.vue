@@ -272,11 +272,27 @@ onMounted(() => {
     /* Keep raised children (chip bar, popovers) inside the
      * pane so CloudTAK floating windows (video, attachments) sit on top (#43). */
     isolation: isolate;
+    position: relative;
     /* Match Mission Info insets; Tabler form surfaces are primary-tinted */
     --tabler-input-bg: var(--cloudtak-inset-bg);
     --tblr-bg-forms: var(--cloudtak-inset-bg);
     --tblr-card-bg: var(--cloudtak-inset-bg);
     --bs-card-bg: var(--cloudtak-inset-bg);
+}
+
+/*
+ * The narrow-width slide-out stays inside the pane (#51). Bootstrap fixes it
+ * to the window, where CloudTAK's own panels draw over its top and bottom.
+ */
+.incident-manager-pane > .offcanvas {
+    position: absolute;
+    max-width: 85%;
+}
+
+.incident-manager-pane > .offcanvas-backdrop {
+    position: absolute;
+    width: 100%;
+    height: 100%;
 }
 
 /*
