@@ -8,8 +8,8 @@
  * - the owner token from create MUST be persisted (registry, Sworn-side).
  */
 
-import Subscription from '../../../../src/base/subscription.ts';
-import { server } from '../../../../src/std.ts';
+import Subscription from '../host/subscription.ts';
+import { server } from '../host/std.ts';
 import type { OpPeriodRegistryEntry } from '../domain/entities.ts';
 import type { OpPeriodGateway } from '../domain/ports.ts';
 import { sameChannels } from '../domain/registry.ts';

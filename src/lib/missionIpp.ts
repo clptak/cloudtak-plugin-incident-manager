@@ -1,5 +1,5 @@
-import Subscription from '../../../../src/base/subscription.ts';
-import type { Feature } from '../../../../src/types.ts';
+import Subscription from '../host/subscription.ts';
+import type { Feature } from '../host/types.ts';
 import { parseCoordinates } from './coords.ts';
 
 const SEARCH_AREA_KEYWORD = 'search-area';

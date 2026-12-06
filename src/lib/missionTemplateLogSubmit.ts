@@ -49,7 +49,7 @@ export async function submitMissionTemplateLog(opts: {
     values: Record<string, unknown>;
 }): Promise<TemplateLogTarget> {
     const target = await resolveTemplateLogTarget(opts.mission);
-    const { default: Subscription } = await import('../../../../src/base/subscription.ts');
+    const { default: Subscription } = await import('../host/subscription.ts');
     const { stringify } = await import('yaml');
     const sub = await Subscription.load(target.guid, {
         missiontoken: target.token || undefined,

@@ -5,8 +5,8 @@
  * makes. Biased toward the current map center when the map is loaded.
  */
 
-import { server } from '../../../../src/std.ts';
-import { useMapStore } from '../../../../src/stores/map.ts';
+import { server } from '../host/std.ts';
+import { useMapStore } from '../host/map-store.ts';
 import { pickForwardMatch, type ForwardItem, type GeocodeMatch } from './cadGeocode.ts';
 
 function mapCenter(): { longitude: number; latitude: number } | Record<string, never> {

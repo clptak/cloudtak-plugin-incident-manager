@@ -352,8 +352,8 @@ import {
     TablerBorder,
     TablerInlineAlert,
 } from '@tak-ps/vue-tabler';
-import Subscription from '../../../../../../src/base/subscription.ts';
-import type { Feature } from '../../../../../../src/types.ts';
+import Subscription from '../../../host/subscription.ts';
+import type { Feature } from '../../../host/types.ts';
 import { useIncident } from '../../../composables/useIncident.ts';
 import {
     loadSegmentsFromMission,

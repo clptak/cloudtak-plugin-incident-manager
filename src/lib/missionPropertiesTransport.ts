@@ -3,8 +3,8 @@
  * signed-in user's token, the same way missionUpload.ts does.
  */
 
-import { Preferences } from '@capacitor/preferences';
-import { stdurl } from '../../../../src/std.ts';
+import { Preferences } from '../host/preferences.ts';
+import { stdurl } from '../host/std.ts';
 import type { PropertyTransport } from './missionProperties.ts';
 
 export const cloudtakPropertyTransport: PropertyTransport = async (req) => {

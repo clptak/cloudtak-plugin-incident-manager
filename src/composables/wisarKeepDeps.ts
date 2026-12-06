@@ -1,5 +1,5 @@
-import { std, stdurl } from '../../../../src/std.ts';
-import OverlayManager from '../../../../src/base/overlay.ts';
+import { std, stdurl } from '../host/std.ts';
+import OverlayManager from '../host/overlay.ts';
 import type { KeepDeps } from '../lib/wisarKeep.ts';
 
 /**

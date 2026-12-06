@@ -1112,7 +1112,7 @@ import { ref, computed, reactive, watch, onMounted } from 'vue';
 import { IconPlus, IconX, IconChevronDown, IconLock, IconMapPin, IconEye } from '@tabler/icons-vue';
 import ChoiceToggle, { type ChoiceToggleOption } from '../../ChoiceToggle.vue';
 import { TablerBorder, TablerInput, TablerEnum, TablerInlineAlert } from '@tak-ps/vue-tabler';
-import type { Feature } from '../../../../../../src/types.ts';
+import type { Feature } from '../../../host/types.ts';
 import { parseCoordinates } from '../../../lib/coords.ts';
 import { circleRing, milesToMeters, MILES_TO_METERS } from '../../../lib/rings.ts';
 import { pushPolygonToMission, pushPointToMission, deletePolygonFromMission } from '../../../lib/missionFeatures.ts';

@@ -1,5 +1,5 @@
-import { server } from '../../../../src/std.ts';
-import type { SearchReverseWeather } from '../../../../src/types.ts';
+import { server } from '../host/std.ts';
+import type { SearchReverseWeather } from '../host/types.ts';
 
 export async function fetchWeatherSummary(
     longitude: number,

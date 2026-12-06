@@ -644,11 +644,11 @@ import {
     TablerToggle,
     TablerInlineAlert,
 } from '@tak-ps/vue-tabler';
-import { server } from '../../../../../src/std.ts';
-import type { Mission_Create, MissionTemplateList } from '../../../../../src/types.ts';
-import { useMapStore } from '../../../../../src/stores/map.ts';
-import OverlayManager from '../../../../../src/base/overlay.ts';
-import GroupSelect from '../../../../../src/components/CloudTAK/util/GroupSelect.vue';
+import { server } from '../../host/std.ts';
+import type { Mission_Create, MissionTemplateList } from '../../host/types.ts';
+import { useMapStore } from '../../host/map-store.ts';
+import OverlayManager from '../../host/overlay.ts';
+import GroupSelect from '../../host/group-select.ts';
 import OpenExistingMission from './OpenExistingMission.vue';
 import { INCIDENT_TYPE_ICON_COMPONENTS } from '../../lib/incidentTypeIcons.ts';
 import ChoiceToggle, { type ChoiceToggleOption } from '../ChoiceToggle.vue';

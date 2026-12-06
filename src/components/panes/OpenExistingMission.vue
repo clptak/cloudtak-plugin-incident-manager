@@ -108,11 +108,11 @@
 <script setup lang='ts'>
 import { ref, computed, onMounted } from 'vue';
 import { TablerInput, TablerInlineAlert } from '@tak-ps/vue-tabler';
-import { server } from '../../../../../src/std.ts';
-import type { Mission } from '../../../../../src/types.ts';
-import { useMapStore } from '../../../../../src/stores/map.ts';
-import OverlayManager from '../../../../../src/base/overlay.ts';
-import Subscription from '../../../../../src/base/subscription.ts';
+import { server } from '../../host/std.ts';
+import type { Mission } from '../../host/types.ts';
+import { useMapStore } from '../../host/map-store.ts';
+import OverlayManager from '../../host/overlay.ts';
+import Subscription from '../../host/subscription.ts';
 import { useIncident } from '../../composables/useIncident.ts';
 import {
     isSameIncidentFamily,

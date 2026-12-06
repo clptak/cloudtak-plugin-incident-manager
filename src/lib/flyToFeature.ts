@@ -5,8 +5,8 @@
  * context, and COT.flyTo() posts Map_FlyTo / Map_FitBounds on
  * BroadcastChannel('cloudtak'), which the main map already listens to.
  */
-import { useMapStore } from '../../../../src/stores/map.ts';
-import { WorkerMessageType } from '../../../../src/utils/events.ts';
+import { useMapStore } from '../host/map-store.ts';
+import { WorkerMessageType } from '../host/events.ts';
 
 function focusMainWindow(opts: { focusMainWindow?: boolean } = {}): void {
     // `window` here is always the main window (module code runs in its context),

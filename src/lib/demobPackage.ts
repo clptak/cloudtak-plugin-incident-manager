@@ -8,7 +8,7 @@
  * failing the export — a partial case file beats none at demob time.
  */
 
-import { server } from '../../../../src/std.ts';
+import { server } from '../host/std.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import type { OpPeriodRegistryEntry } from '../domain/entities.ts';
 import {

@@ -12,7 +12,7 @@
  * treat every failure here as a warning, not as a failed operation.
  */
 
-import { server } from '../../../../src/std.ts';
+import { server } from '../host/std.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import type { LatLng } from './coords.ts';
 import {

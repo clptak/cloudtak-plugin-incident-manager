@@ -1,5 +1,5 @@
-import { Preferences } from '@capacitor/preferences';
-import { server, stdurl } from '../../../../src/std.ts';
+import { Preferences } from '../host/preferences.ts';
+import { server, stdurl } from '../host/std.ts';
 
 function bytesToArrayBuffer(data: Uint8Array): ArrayBuffer {
     return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;

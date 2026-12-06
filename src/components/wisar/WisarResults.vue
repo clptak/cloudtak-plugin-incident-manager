@@ -197,7 +197,7 @@
 
 <script setup lang='ts'>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { useMapStore } from '../../../../../src/stores/map.ts';
+import { useMapStore } from '../../host/map-store.ts';
 import { useIncident } from '../../composables/useIncident.ts';
 import { useWisar } from '../../composables/useWisar.ts';
 import { describeSave, saveGeneratedFile } from '../../lib/fileTarget.ts';

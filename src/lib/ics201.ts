@@ -1,6 +1,6 @@
 /** ICS 201 Incident Briefing form model, mission-log persistence, and auto-fill. */
 
-import Subscription from '../../../../src/base/subscription.ts';
+import Subscription from '../host/subscription.ts';
 import {
     blankObjectiveRows,
     ensureStrategy,

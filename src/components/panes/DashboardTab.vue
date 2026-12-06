@@ -549,7 +549,7 @@ import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useIncidentChanges } from '../../composables/useIncidentChanges.ts';
 import { IconChevronDown } from '@tabler/icons-vue';
 import { TablerBorder, TablerInlineAlert } from '@tak-ps/vue-tabler';
-import type { DBSubscriptionLog } from '../../../../../src/database.ts';
+import type { DBSubscriptionLog } from '../../host/types.ts';
 import { useIncident } from '../../composables/useIncident.ts';
 import SchemaStorageCard from '../SchemaStorageCard.vue';
 import { registryFromSchemaValue } from '../../domain/registry.ts';

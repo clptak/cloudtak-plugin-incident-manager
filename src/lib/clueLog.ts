@@ -5,7 +5,7 @@
  * incident syncs (common map, MGMT, every OP) for the Dashboard.
  */
 
-import Subscription from '../../../../src/base/subscription.ts';
+import Subscription from '../host/subscription.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import type { OpPeriodRegistryEntry } from '../domain/entities.ts';
 

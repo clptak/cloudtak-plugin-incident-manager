@@ -3,12 +3,11 @@
  * (same path as CloudTAK draw/buffer). Raw sendCOT can silently no-op when the
  * Atlas websocket is closed and does not refresh the mission overlay cache.
  */
-import COT, { OriginMode } from '../../../../src/base/cot.ts';
-import Subscription from '../../../../src/base/subscription.ts';
-import { useMapStore } from '../../../../src/stores/map.ts';
-import { server } from '../../../../src/std.ts';
-import type { Feature } from '../../../../src/types.ts';
-import type Atlas from '../../../../src/workers/atlas.ts';
+import COT, { OriginMode } from '../host/cot.ts';
+import Subscription from '../host/subscription.ts';
+import { useMapStore } from '../host/map-store.ts';
+import { server } from '../host/std.ts';
+import type { Atlas, Feature } from '../host/types.ts';
 import { withMissionFolderDest } from './folder.ts';
 
 export interface RingStyle {

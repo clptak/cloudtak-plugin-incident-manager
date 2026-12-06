@@ -1,5 +1,5 @@
-import { Preferences } from '@capacitor/preferences';
-import Subscription from '../../../../src/base/subscription.ts';
+import { Preferences } from '../host/preferences.ts';
+import Subscription from '../host/subscription.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import { registryFromSchemaValue } from '../domain/registry.ts';
 import { loadMissionSchema } from './missionSchema.ts';
