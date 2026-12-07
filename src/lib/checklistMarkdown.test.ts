@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseChecklist } from './checklistMarkdown.ts';
+import { groupByCategory, parseChecklist } from './checklistMarkdown.ts';
 
 const SAMPLE = `# Intake questions*
 
@@ -102,4 +102,25 @@ test('a file with no header is investigative with no keywords; a bad type is rep
     const unclosed = parseChecklist('---\ntype: action\n# T\n- [ ] One\n');
     assert.ok('checklist' in unclosed);
     assert.equal(unclosed.checklist.kind, 'investigative');
+});
+
+test('the header sets the category a checklist is listed under (#66)', () => {
+    const parsed = parseChecklist('---\ncategory: **Subject interview**\n---\n# T\n- [ ] One\n');
+    assert.ok('checklist' in parsed);
+    assert.equal(parsed.checklist.category, 'Subject interview');
+    assert.equal(parsed.warnings.length, 0);
+    const none = parseChecklist('# T\n- [ ] One\n');
+    assert.ok('checklist' in none);
+    assert.equal(none.checklist.category, '');
+});
+
+test('checklists group under their categories, A to Z, with Other last (#66)', () => {
+    const lists = [
+        { t: 'a', c: 'Planning' }, { t: 'b', c: '' }, { t: 'c', c: 'investigation' },
+        { t: 'd', c: 'planning' }, { t: 'e', c: 'Other' },
+    ];
+    const groups = groupByCategory(lists, (l) => l.c);
+    assert.deepEqual(groups.map((g) => g.category), ['investigation', 'Planning', 'Other']);
+    assert.deepEqual(groups.map((g) => g.items.map((l) => l.t)), [['c'], ['a', 'd'], ['b', 'e']]);
+    assert.deepEqual(groupByCategory([], () => ''), []);
 });
