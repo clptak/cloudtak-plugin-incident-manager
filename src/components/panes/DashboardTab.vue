@@ -941,6 +941,8 @@ watch(activeMission, (m) => {
 }
 
 .dashboard-log-entry-cell {
+    /* Keep the line breaks of multi-line entries, such as checklist saves (#67). */
+    white-space: pre-line;
     overflow-wrap: anywhere;
     word-break: break-word;
 }

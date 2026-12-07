@@ -24,16 +24,23 @@ export function buildChecklistLog(
     formatTime: (iso: string) => string,
 ): { content: string; keywords: string[] } | null {
     if (!items.length) return null;
-    const lines = items.map((i) => {
+    // One line per item, and its answer on the line below (#67), so the entry
+    // reads as a list in Mission Logs and on the Dashboard.
+    const answerLabel = run.kind === 'action' ? 'Result' : 'Answer';
+    const lines = items.flatMap((i) => {
         const when = i.checkedAt ? formatTime(i.checkedAt) : '';
-        const answer = i.answer.trim() ? ` — ${clip(i.answer.trim().replace(/\s+/g, ' '), 300)}` : '';
-        return `${when ? `${when} ` : ''}${clip(i.text, 160)}${answer}`;
+        const answer = i.answer.trim().replace(/\s+/g, ' ');
+        return [
+            `• ${when ? `${when} ` : ''}${clip(i.text, 160)}`,
+            ...(answer ? [`    ${answerLabel}: ${clip(answer, 300)}`] : []),
+        ];
     });
     const label = run.label ? ` (${run.label})` : '';
     const role = run.role ? ` [${run.role}]` : '';
     const roleTag = run.role.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    const header = `${run.kind === 'action' ? 'Action checklist' : 'Checklist'}: ${run.title}${role}${label} · ${items.length} item${items.length === 1 ? '' : 's'} checked`;
     return {
-        content: `${run.kind === 'action' ? 'Action checklist' : 'Checklist'}: ${run.title}${role}${label} · ${items.length} item${items.length === 1 ? '' : 's'} checked · ${lines.join(' · ')}`,
+        content: [header, ...lines].join('\n'),
         keywords: [
             CHECKLIST_LOG_KEYWORD,
             `checklist:${run.checklistId}`,

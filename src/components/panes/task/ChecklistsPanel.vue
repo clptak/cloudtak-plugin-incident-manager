@@ -194,21 +194,43 @@
                 <div class='text-uppercase text-white-50 small mb-1'>
                     {{ section.title }}
                 </div>
+                <!--
+                    One line per item; the time sits beside the question, and the
+                    answer box appears only once the item is ticked (#67).
+                -->
                 <div
                     v-for='item in section.items'
                     :key='item.id'
-                    class='border rounded p-2 mb-1'
+                    class='checklist-item py-1'
                 >
-                    <label class='form-check mb-1'>
-                        <input
-                            type='checkbox'
-                            class='form-check-input'
-                            :checked='item.checked'
-                            @change='onTick(item.id, ($event.target as HTMLInputElement).checked)'
-                        >
-                        <span class='form-check-label'>{{ item.text }}</span>
-                    </label>
-                    <div class='d-flex flex-wrap gap-2 align-items-center'>
+                    <div class='d-flex flex-wrap align-items-center gap-2'>
+                        <label class='form-check mb-0 flex-grow-1'>
+                            <input
+                                type='checkbox'
+                                class='form-check-input'
+                                :checked='item.checked'
+                                @change='onTick(item.id, ($event.target as HTMLInputElement).checked)'
+                            >
+                            <span class='form-check-label'>{{ item.text }}</span>
+                        </label>
+                        <template v-if='item.checked'>
+                            <input
+                                type='datetime-local'
+                                class='form-control form-control-sm w-auto'
+                                :value='toLocalInput(item.checkedAt)'
+                                :aria-label='`Time checked: ${item.text}`'
+                                @change='onTime(item.id, ($event.target as HTMLInputElement).value)'
+                            >
+                            <span
+                                v-if='item.checkedBy'
+                                class='text-muted small'
+                            >{{ item.checkedBy }}</span>
+                        </template>
+                    </div>
+                    <div
+                        v-if='item.checked'
+                        class='mt-1 ms-4'
+                    >
                         <select
                             v-if='item.kind === "choice"'
                             class='form-select form-select-sm w-auto'
@@ -228,25 +250,12 @@
                         <input
                             v-else
                             :type='item.kind === "number" ? "number" : "text"'
-                            class='form-control form-control-sm flex-grow-1'
+                            class='form-control form-control-sm'
                             :value='item.answer'
                             :placeholder='open.kind === "action" ? "Result / notes" : "Answer / notes"'
                             :aria-label='`Answer: ${item.text}`'
                             @input='onAnswer(item.id, ($event.target as HTMLInputElement).value)'
                         >
-                        <template v-if='item.checked'>
-                            <input
-                                type='datetime-local'
-                                class='form-control form-control-sm w-auto'
-                                :value='toLocalInput(item.checkedAt)'
-                                :aria-label='`Time checked: ${item.text}`'
-                                @change='onTime(item.id, ($event.target as HTMLInputElement).value)'
-                            >
-                            <span
-                                v-if='item.checkedBy'
-                                class='text-muted small'
-                            >{{ item.checkedBy }}</span>
-                        </template>
                     </div>
                 </div>
             </div>
@@ -534,3 +543,9 @@ watch(() => activeMission.value?.guid, () => {
 onMounted(refresh);
 onActivated(refresh);
 </script>
+
+<style scoped>
+.checklist-item + .checklist-item {
+    border-top: 1px solid var(--cloudtak-inset-border, rgba(255, 255, 255, 0.1));
+}
+</style>
