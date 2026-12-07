@@ -28,7 +28,12 @@ test('the entry lists the question, answer and time of each item', () => {
     run = setChecked(run, 'lights', true, '2026-12-06T10:07:00.000Z', 'Pat');
     const log = buildChecklistLog(run, pendingLogItems(run), time);
     assert.ok(log);
-    assert.equal(log.content, 'Checklist: Intake (caller Sam) · 2 items checked · 10:05 Where are you? — By the creek · 10:07 Lights?');
+    assert.equal(log.content, [
+        'Checklist: Intake (caller Sam) · 2 items checked',
+        '• 10:05 Where are you?',
+        '    Answer: By the creek',
+        '• 10:07 Lights?',
+    ].join('\n'));
     assert.deepEqual(log.keywords, ['checklist-log', 'checklist:intake', 'checklist-type:investigative']);
     assert.equal(buildChecklistLog(run, [], time), null);
 });
@@ -40,6 +45,8 @@ test('an action checklist says so, names its role, and adds its own keywords', (
     run = setChecked(run, 'brief-the-next-shift', true, '2026-12-06T10:05:00.000Z', 'Pat');
     const log = buildChecklistLog(run, pendingLogItems(run), time);
     assert.ok(log);
-    assert.equal(log.content, 'Action checklist: Shift change [Planning Section Chief] · 1 item checked · 10:05 Brief the next shift');
+    assert.equal(log.content, 'Action checklist: Shift change [Planning Section Chief] · 1 item checked\n• 10:05 Brief the next shift');
+    run = setAnswer(run, 'brief-the-next-shift', 'Done at the\n  ICP', T);
+    assert.equal(buildChecklistLog(run, pendingLogItems(run), time)?.content.split('\n')[2], '    Result: Done at the ICP');
     assert.deepEqual(log.keywords, ['checklist-log', 'checklist:shift-change', 'checklist-type:action', 'checklist-role:planning-section-chief', 'planning', 'handoff']);
 });
