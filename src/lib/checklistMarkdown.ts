@@ -17,6 +17,7 @@
  *   ---
  *   type: action               (investigative, the default, or action)
  *   role: Planning Section Chief
+ *   category: Subject interview   (the heading it is listed under)
  *   keywords: lost-subject, phone-interview
  *   ---
  * Pure: no network, so it behaves the same in a bundle.
@@ -46,6 +47,8 @@ export interface Checklist {
     kind: ChecklistKind;
     /** Who the checklist is for, for example "Planning Section Chief". */
     role: string;
+    /** The heading the checklist is listed under (#66); '' when not set. */
+    category: string;
     /** Extra keywords for the log entries this checklist writes. */
     keywords: string[];
     /** Text between the title and the first section. */
@@ -59,6 +62,30 @@ const MAX_ITEM_CHARS = 500;
 const MAX_CHOICES = 12;
 
 export const MAX_CHECKLIST_KEYWORDS = 8;
+export const MAX_CATEGORY_CHARS = 60;
+
+/** Heading for checklists with no category. */
+export const NO_CATEGORY = 'Other';
+
+/**
+ * Checklists under their category headings (#66), headings A to Z with
+ * "Other" last. Categories that differ only in case share a heading.
+ * Order within a heading is kept.
+ */
+export function groupByCategory<T>(items: readonly T[], categoryOf: (item: T) => string): { category: string; items: T[] }[] {
+    const groups = new Map<string, { category: string; items: T[] }>();
+    for (const item of items) {
+        const name = categoryOf(item).trim() || NO_CATEGORY;
+        const key = name.toLowerCase();
+        const group = groups.get(key) ?? { category: name, items: [] };
+        group.items.push(item);
+        groups.set(key, group);
+    }
+    const other = NO_CATEGORY.toLowerCase();
+    return [...groups.entries()]
+        .sort(([a], [b]) => (a === other ? 1 : b === other ? -1 : a.localeCompare(b)))
+        .map(([, g]) => g);
+}
 
 /**
  * Keywords other code reads to decide what a log entry is. A checklist may
@@ -81,8 +108,8 @@ function plain(text: string): string {
 }
 
 /** The header at the top of a file: its settings, and the line the body starts on. */
-function readHeader(lines: string[], warnings: string[]): { start: number; kind: ChecklistKind; role: string; keywords: string[] } {
-    const out = { start: 0, kind: 'investigative' as ChecklistKind, role: '', keywords: [] as string[] };
+function readHeader(lines: string[], warnings: string[]): { start: number; kind: ChecklistKind; role: string; category: string; keywords: string[] } {
+    const out = { start: 0, kind: 'investigative' as ChecklistKind, role: '', category: '', keywords: [] as string[] };
     const first = lines.findIndex((l) => l.trim());
     if (first < 0 || lines[first].trim() !== '---') return out;
     const end = lines.findIndex((l, i) => i > first && l.trim() === '---');
@@ -100,6 +127,8 @@ function readHeader(lines: string[], warnings: string[]): { start: number; kind:
             else warnings.push(`${where}: type must be "investigative" or "action".`);
         } else if (key === 'role') {
             out.role = value.slice(0, 80);
+        } else if (key === 'category') {
+            out.category = value.slice(0, MAX_CATEGORY_CHARS);
         } else if (key === 'keywords') {
             for (const word of value.split(',')) {
                 const kw = word.trim().toLowerCase();
@@ -114,7 +143,7 @@ function readHeader(lines: string[], warnings: string[]): { start: number; kind:
                 }
             }
         } else {
-            warnings.push(`${where}: "${key || line}" is not a known setting (type, role, keywords).`);
+            warnings.push(`${where}: "${key || line}" is not a known setting (type, role, category, keywords).`);
         }
     }
     return out;
@@ -228,6 +257,7 @@ export function parseChecklist(markdown: string, fallbackTitle = 'Checklist'): P
             title: name,
             kind: header.kind,
             role: header.role,
+            category: header.category,
             keywords: header.keywords,
             intro: intro.join(' ').trim(),
             sections: kept,

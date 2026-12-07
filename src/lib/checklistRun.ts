@@ -29,6 +29,8 @@ export interface ChecklistRun {
     title: string;
     kind: ChecklistKind;
     role: string;
+    /** The heading the run is listed under (#66); '' when not set. */
+    category: string;
     /** Extra keywords for this run's log entries, from the checklist's header. */
     keywords: string[];
     /** Free text to tell runs apart, for example the caller. */
@@ -53,6 +55,7 @@ export function startRun(
         title: checklist.title,
         kind: checklist.kind,
         role: checklist.role,
+        category: checklist.category,
         keywords: [...checklist.keywords],
         label: (opts.label ?? '').trim(),
         startedAt: opts.now,
@@ -158,6 +161,7 @@ export function runFromValue(raw: unknown): ChecklistRun | null {
         title: str(rec.title),
         kind: rec.kind === 'action' ? 'action' : 'investigative',
         role: str(rec.role).slice(0, 80),
+        category: str(rec.category).trim().slice(0, 60),
         keywords: Array.isArray(rec.keywords)
             ? rec.keywords.filter((k): k is string => typeof k === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(k)).slice(0, 8)
             : [],

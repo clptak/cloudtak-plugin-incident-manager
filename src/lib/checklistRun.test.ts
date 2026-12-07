@@ -64,3 +64,12 @@ test('saving a run replaces the one with the same id', () => {
     assert.equal(list.length, 2);
     assert.equal(list.find((r) => r.id === 'run-1')?.sections[0].items[0].answer, 'x');
 });
+
+test('a run keeps its checklist category; older saved runs have none (#66)', () => {
+    const p = parseChecklist('---\ncategory: Planning\n---\n# T\n- [ ] One\n');
+    assert.ok('checklist' in p);
+    const run = startRun(p.checklist, { id: 'r', now: T0, by: 'Pat' });
+    assert.equal(run.category, 'Planning');
+    assert.equal(runFromValue(JSON.parse(JSON.stringify(run)))?.category, 'Planning');
+    assert.equal(runFromValue({ id: 'old', sections: [] })?.category, '');
+});

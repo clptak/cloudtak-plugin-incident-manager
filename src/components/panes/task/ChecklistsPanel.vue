@@ -42,25 +42,38 @@
                 <span class='spinner-border spinner-border-sm me-1' />
                 Looking for checklists…
             </div>
-            <ul
+            <div
                 v-else-if='available.length'
-                class='list-unstyled small mb-2'
+                class='mb-2'
             >
-                <li
-                    v-for='f in available'
-                    :key='f.file'
-                    class='mb-1'
+                <div
+                    v-for='group in availableGroups'
+                    :key='group.category'
                 >
-                    {{ f.title }}
-                    <button
-                        class='btn btn-outline-primary btn-sm ms-2 py-0'
-                        :disabled='busy'
-                        @click='onStartFromLibrary(f)'
+                    <div
+                        v-if='showAvailableHeadings'
+                        class='text-uppercase text-white-50 small mt-2 mb-1'
                     >
-                        Start
-                    </button>
-                </li>
-            </ul>
+                        {{ group.category }}
+                    </div>
+                    <ul class='list-unstyled small mb-1'>
+                        <li
+                            v-for='f in group.items'
+                            :key='f.file'
+                            class='mb-1'
+                        >
+                            {{ f.title }}
+                            <button
+                                class='btn btn-outline-primary btn-sm ms-2 py-0'
+                                :disabled='busy'
+                                @click='onStartFromLibrary(f)'
+                            >
+                                Start
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+            </div>
             <p
                 v-else
                 class='small text-muted mb-2'
@@ -93,27 +106,37 @@
             >
                 None yet.
             </p>
-            <ul
-                v-else
-                class='list-unstyled small mb-0'
-            >
-                <li
-                    v-for='r in runs'
-                    :key='r.id'
-                    class='mb-1'
+            <div v-else>
+                <div
+                    v-for='group in runGroups'
+                    :key='group.category'
                 >
-                    <button
-                        class='btn btn-link btn-sm p-0'
-                        @click='open = r'
+                    <div
+                        v-if='showRunHeadings'
+                        class='text-uppercase text-white-50 small mt-2 mb-1'
                     >
-                        {{ r.title }}{{ r.label ? ` — ${r.label}` : '' }}
-                    </button>
-                    <span class='text-muted ms-2'>
-                        {{ r.kind === 'action' ? 'Action' : 'Investigative' }}{{ r.role ? `, ${r.role}` : '' }} ·
-                        {{ progressText(r) }}, started {{ when(r.startedAt) }}
-                    </span>
-                </li>
-            </ul>
+                        {{ group.category }}
+                    </div>
+                    <ul class='list-unstyled small mb-1'>
+                        <li
+                            v-for='r in group.items'
+                            :key='r.id'
+                            class='mb-1'
+                        >
+                            <button
+                                class='btn btn-link btn-sm p-0'
+                                @click='open = r'
+                            >
+                                {{ r.title }}{{ r.label ? ` — ${r.label}` : '' }}
+                            </button>
+                            <span class='text-muted ms-2'>
+                                {{ r.kind === 'action' ? 'Action' : 'Investigative' }}{{ r.role ? `, ${r.role}` : '' }} ·
+                                {{ progressText(r) }}, started {{ when(r.startedAt) }}
+                            </span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
         </template>
 
         <template v-else>
@@ -138,6 +161,10 @@
                     v-if='open.role'
                     class='badge bg-secondary-lt'
                 >{{ open.role }}</span>
+                <span
+                    v-if='open.category'
+                    class='badge bg-secondary-lt'
+                >{{ open.category }}</span>
                 <span class='text-muted small'>{{ progressText(open) }}</span>
                 <input
                     v-model='open.label'
@@ -278,7 +305,7 @@ import { IconCircleArrowLeft } from '@tabler/icons-vue';
 import { useIncident } from '../../../composables/useIncident.ts';
 import { incidentTypeFor } from '../../../composables/usePluginSettings.ts';
 import { useMapStore } from '../../../host/map-store.ts';
-import { parseChecklist, type Checklist } from '../../../lib/checklistMarkdown.ts';
+import { groupByCategory, parseChecklist, type Checklist } from '../../../lib/checklistMarkdown.ts';
 import {
     runProgress,
     markLogged,
@@ -312,6 +339,8 @@ const runs = ref<ChecklistRun[]>([]);
 const open = ref<ChecklistRun | null>(null);
 const libraryFiles = ref<LibraryTemplateFile[]>([]);
 const fileInput = ref<HTMLInputElement | null>(null);
+/** Category of each library checklist, read from its header (#66). File name -> category. */
+const fileCategories = ref<Record<string, string>>({});
 
 /** The library checklists this incident's type offers (set in Settings). */
 const available = computed(() => {
@@ -320,6 +349,29 @@ const available = computed(() => {
         .map((name) => libraryFiles.value.find((f) => f.file === name))
         .filter((f): f is LibraryTemplateFile => !!f);
 });
+
+/*
+ * Grouped under category headings (#66). Headings show only when at least one
+ * checklist has a category, so a library without any looks as before.
+ */
+const availableGroups = computed(() => groupByCategory(available.value, (f) => fileCategories.value[f.file] ?? ''));
+const showAvailableHeadings = computed(() => available.value.some((f) => fileCategories.value[f.file]));
+const runGroups = computed(() => groupByCategory(runs.value, (r) => r.category));
+const showRunHeadings = computed(() => runs.value.some((r) => r.category));
+
+/** Read the offered checklists' headers for their categories. A file that fails is listed under Other. */
+async function loadCategories(): Promise<void> {
+    const found: Record<string, string> = {};
+    await Promise.all(available.value.map(async (f) => {
+        try {
+            const parsed = parseChecklist(await readLibraryTemplate(f), f.title);
+            found[f.file] = 'checklist' in parsed ? parsed.checklist.category : '';
+        } catch {
+            found[f.file] = '';
+        }
+    }));
+    fileCategories.value = found;
+}
 
 function when(iso: string): string {
     const d = new Date(iso);
@@ -351,6 +403,7 @@ async function refresh(): Promise<void> {
     if (!mission) {
         runs.value = [];
         libraryFiles.value = [];
+        fileCategories.value = {};
         return;
     }
     loading.value = true;
@@ -364,6 +417,7 @@ async function refresh(): Promise<void> {
         libraryFiles.value = library
             ? await listLibraryChecklists(library.guid, loadOwnerToken(library.guid))
             : [];
+        await loadCategories();
     } catch (err) {
         // Keep what was listed before; "Start from a file" still works.
         error.value ||= `Could not read the template library: ${err instanceof Error ? err.message : String(err)}`;
