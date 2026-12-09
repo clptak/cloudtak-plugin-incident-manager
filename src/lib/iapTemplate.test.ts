@@ -147,3 +147,92 @@ test('saving a plan as a template carries its lines and divisions', () => {
     assert.ok('template' in parsed);
     assert.deepEqual(parsed.template.assignments, template.assignments);
 });
+
+const WITH_ROWS = JSON.stringify({
+    kind: 'template', schemaVersion: 1, name: 'Parade', reviewedOn: '2026-05-01',
+    base: {
+        medical: {
+            aidStations: 'First aid tent',
+            aidStationRows: [{ name: 'Tent 1', location: 'Main St', contact: 'Med 1', paramedics: 'yes' }],
+            ambulanceRows: [{ service: 'Guardian', location: 'Station 3', contact: '911', level: 'ALS' }],
+            hospitalRows: [
+                { name: 'FMC', address: '1200 N Beaver', contact: '555-0100', airTime: '10', groundTime: '25', traumaCenter: true, traumaLevel: 'I', burnCenter: 'no', helipad: 'yes' },
+                { name: 'Mercy', address: '2 Oak', contact: '555-0111' },
+            ],
+        },
+    },
+});
+
+test('a template with medical rows applies them and names them in the preview (#65)', () => {
+    const parsed = parseTemplate(WITH_ROWS);
+    assert.ok('template' in parsed);
+    assert.deepEqual(parsed.skipped, []);
+    const { plan, changes } = applyTemplate(blankPlan(), parsed.template);
+    assert.equal(plan.medical.aidStationRows?.[0].paramedics, 'yes');
+    assert.equal(plan.medical.ambulanceRows?.[0].level, 'ALS');
+    assert.equal(plan.medical.hospitalRows?.length, 2);
+    assert.equal(plan.medical.hospitalRows?.[0].traumaCenter, true);
+    assert.ok(changes.includes('1 aid station (ICS 206)'));
+    assert.ok(changes.includes('2 hospitals (ICS 206)'));
+});
+
+test('medical rows are added when missing and never replace the IMT\'s rows', () => {
+    const parsed = parseTemplate(WITH_ROWS);
+    assert.ok('template' in parsed);
+    const mine = blankPlan();
+    mine.medical.hospitalRows = [
+        { name: 'fmc', address: 'my address', contact: '', airTime: '', groundTime: '', traumaCenter: false, traumaLevel: '', burnCenter: '', helipad: '' },
+    ];
+    const { plan, changes } = applyTemplate(mine, parsed.template);
+    assert.equal(plan.medical.hospitalRows?.length, 2);
+    assert.equal(plan.medical.hospitalRows?.[0].address, 'my address');
+    assert.equal(plan.medical.hospitalRows?.[1].name, 'Mercy');
+    assert.ok(changes.includes('1 hospital (ICS 206)'));
+    assert.deepEqual(mine.medical.hospitalRows?.length, 1, 'the input plan is not changed');
+    // Applying again adds nothing.
+    assert.deepEqual(applyTemplate(plan, parsed.template).changes.filter((c) => c.includes('ICS 206')), []);
+});
+
+test('rows past the form\'s limit are reported, not silently dropped', () => {
+    const many = Array.from({ length: 6 }, (_, i) => ({ name: `H${i}` }));
+    const parsed = parseTemplate(JSON.stringify({ kind: 'template', schemaVersion: 1, base: { medical: { hospitalRows: many } } }));
+    assert.ok('template' in parsed);
+    assert.ok(parsed.skipped.some((s) => s.includes('past the form')));
+    const mine = blankPlan();
+    mine.medical.hospitalRows = [{ name: 'A', address: '', contact: '', airTime: '', groundTime: '', traumaCenter: false, traumaLevel: '', burnCenter: '', helipad: '' }];
+    const { plan, changes } = applyTemplate(mine, parsed.template);
+    assert.equal(plan.medical.hospitalRows?.length, 5);
+    assert.ok(changes.some((c) => c.includes('not added')));
+});
+
+test('a field of the wrong type is skipped and named, never silently emptied (#65)', () => {
+    const parsed = parseTemplate(JSON.stringify({
+        kind: 'template', schemaVersion: 1,
+        base: { medical: {
+            aidStations: 5,
+            hospitalRows: [{ name: 'FMC', airTime: 10, burnCenter: 'maybe' }, 'junk'],
+            ambulanceRows: 'nope',
+        } },
+    }));
+    assert.ok('template' in parsed);
+    assert.equal(parsed.template.base.medical.hospitalRows?.[0].name, 'FMC');
+    assert.deepEqual(parsed.skipped, [
+        'aidStations: must be text (skipped)',
+        'Ambulance service: not a list (skipped)',
+        'Hospital 1: "airTime" has the wrong type (skipped)',
+        'Hospital 1: "burnCenter" has the wrong type (skipped)',
+        'Hospital 2: not a row (skipped)',
+    ]);
+});
+
+test('a template saved from a plan carries its medical rows', () => {
+    const plan = blankPlan();
+    plan.medical.aidStationRows = [{ name: 'Tent', location: '', contact: '', paramedics: 'no' }];
+    const template = templateFromPlan(plan, 'X', '2026-01-01');
+    assert.equal(template.base.medical.aidStationRows?.[0].paramedics, 'no');
+    template.base.medical.aidStationRows![0].name = 'Changed';
+    assert.equal(plan.medical.aidStationRows[0].name, 'Tent');
+    const again = parseTemplate(JSON.stringify(template));
+    assert.ok('template' in again);
+    assert.equal(again.template.base.medical.aidStationRows?.[0].paramedics, 'no');
+});

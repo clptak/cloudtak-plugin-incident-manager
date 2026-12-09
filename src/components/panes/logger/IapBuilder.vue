@@ -200,6 +200,20 @@
                         No review date. Check hospitals, channels and phone numbers are still right.
                     </template>
                 </div>
+                <div
+                    v-if='pendingTemplate.skipped.length'
+                    class='text-warning mb-2'
+                >
+                    Left out of this template because they are the wrong type:
+                    <ul class='mb-0'>
+                        <li
+                            v-for='line in pendingTemplate.skipped'
+                            :key='line'
+                        >
+                            {{ line }}
+                        </li>
+                    </ul>
+                </div>
                 <template v-if='pendingTemplate.changes.length'>
                     <div>Applying will add, and will not replace anything already filled in:</div>
                     <ul class='mb-2'>
@@ -731,9 +745,9 @@
                     </p>
                 </template>
                 <p class='form-text mt-0'>
-                    Fill in the rows to complete the official ICS 206 table by table. The text boxes
-                    below the tables stay for anything that does not fit; where a table has rows,
-                    its text prints under Special Medical Emergency Procedures.
+                    Fill in the rows to complete the official ICS 206 table by table. Each table also
+                    has an Other notes box for anything that does not fit; where a table has rows, its
+                    notes print under Special Medical Emergency Procedures.
                 </p>
 
                 <div class='fw-bold small mb-1'>
@@ -759,7 +773,7 @@
                     <div class='col-md-3'>
                         <TablerInput
                             v-model='row.contact'
-                            :label='i === 0 ? "Contact number(s) / frequency" : undefined'
+                            :label='i === 0 ? "Contact / frequency" : undefined'
                         />
                     </div>
                     <div class='col-md-2'>
@@ -800,6 +814,32 @@
                 >
                     + Aid station
                 </button>
+                <details
+                    v-if='(plan.medical.aidStationRows?.length ?? 0) > 0'
+                    class='mb-3'
+                    :open='notesOpen.aid || !!plan.medical.aidStations.trim()'
+                    @toggle='notesOpen.aid = ($event.target as HTMLDetailsElement).open'
+                    @input='notesOpen.aid = true'
+                >
+                    <summary class='small text-muted'>
+                        Other notes (aid stations), printed under Special Medical Emergency Procedures
+                    </summary>
+                    <TablerInput
+                        v-model='plan.medical.aidStations'
+                        label='Other notes'
+                        :rows='2'
+                    />
+                </details>
+                <div
+                    v-else
+                    class='mb-3'
+                >
+                    <TablerInput
+                        v-model='plan.medical.aidStations'
+                        label='Aid stations, in your own words (prints in the first row)'
+                        :rows='2'
+                    />
+                </div>
 
                 <div class='fw-bold small mb-1'>
                     Transportation <span class='text-muted fw-normal'>(ambulance services, up to {{ AMBULANCE_ROWS }})</span>
@@ -824,7 +864,7 @@
                     <div class='col-md-3'>
                         <TablerInput
                             v-model='row.contact'
-                            :label='i === 0 ? "Contact number(s) / frequency" : undefined'
+                            :label='i === 0 ? "Contact / frequency" : undefined'
                         />
                     </div>
                     <div class='col-md-2'>
@@ -865,6 +905,32 @@
                 >
                     + Ambulance service
                 </button>
+                <details
+                    v-if='(plan.medical.ambulanceRows?.length ?? 0) > 0'
+                    class='mb-3'
+                    :open='notesOpen.amb || !!plan.medical.transportation.trim()'
+                    @toggle='notesOpen.amb = ($event.target as HTMLDetailsElement).open'
+                    @input='notesOpen.amb = true'
+                >
+                    <summary class='small text-muted'>
+                        Other notes (transportation), printed under Special Medical Emergency Procedures
+                    </summary>
+                    <TablerInput
+                        v-model='plan.medical.transportation'
+                        label='Other notes'
+                        :rows='2'
+                    />
+                </details>
+                <div
+                    v-else
+                    class='mb-3'
+                >
+                    <TablerInput
+                        v-model='plan.medical.transportation'
+                        label='Transportation, in your own words (prints in the first row)'
+                        :rows='2'
+                    />
+                </div>
 
                 <div class='fw-bold small mb-1'>
                     Hospitals <span class='text-muted fw-normal'>(up to {{ HOSPITAL_ROWS }})</span>
@@ -884,13 +950,13 @@
                         <div class='col-md-4'>
                             <TablerInput
                                 v-model='row.address'
-                                label='Address (latitude / longitude if helipad)'
+                                label='Address or lat/long'
                             />
                         </div>
                         <div class='col-md-3'>
                             <TablerInput
                                 v-model='row.contact'
-                                label='Contact number(s) / frequency'
+                                label='Contact / frequency'
                             />
                         </div>
                         <div class='col-md-1 d-flex align-items-end'>
@@ -907,13 +973,13 @@
                         <div class='col-6 col-md-2'>
                             <TablerInput
                                 v-model='row.airTime'
-                                label='Travel time, air'
+                                label='Air travel'
                             />
                         </div>
                         <div class='col-6 col-md-2'>
                             <TablerInput
                                 v-model='row.groundTime'
-                                label='Travel time, ground'
+                                label='Ground travel'
                             />
                         </div>
                         <div class='col-6 col-md-2'>
@@ -977,30 +1043,35 @@
                 >
                     + Hospital
                 </button>
+                <details
+                    v-if='(plan.medical.hospitalRows?.length ?? 0) > 0'
+                    class='mb-3'
+                    :open='notesOpen.hosp || !!plan.medical.hospitals.trim()'
+                    @toggle='notesOpen.hosp = ($event.target as HTMLDetailsElement).open'
+                    @input='notesOpen.hosp = true'
+                >
+                    <summary class='small text-muted'>
+                        Other notes (hospitals), printed under Special Medical Emergency Procedures
+                    </summary>
+                    <TablerInput
+                        v-model='plan.medical.hospitals'
+                        label='Other notes'
+                        :rows='2'
+                    />
+                </details>
+                <div
+                    v-else
+                    class='mb-3'
+                >
+                    <TablerInput
+                        v-model='plan.medical.hospitals'
+                        label='Hospitals, in your own words (prints in the first row)'
+                        :rows='2'
+                    />
+                </div>
 
                 <div class='row g-2'>
-                    <div class='col-md-6'>
-                        <TablerInput
-                            v-model='plan.medical.aidStations'
-                            label='Medical Aid Stations'
-                            :rows='2'
-                        />
-                    </div>
-                    <div class='col-md-6'>
-                        <TablerInput
-                            v-model='plan.medical.transportation'
-                            label='Transportation / Ambulance'
-                            :rows='2'
-                        />
-                    </div>
-                    <div class='col-md-6'>
-                        <TablerInput
-                            v-model='plan.medical.hospitals'
-                            label='Hospitals'
-                            :rows='2'
-                        />
-                    </div>
-                    <div class='col-md-6'>
+                    <div class='col-12'>
                         <TablerInput
                             v-model='plan.medical.emergencyProcedures'
                             label='Special Medical Emergency Procedures'
@@ -1162,7 +1233,7 @@
 </template>
 
 <script setup lang='ts'>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { TablerBorder, TablerInlineAlert, TablerInput } from '@tak-ps/vue-tabler';
 import { useIncident } from '../../../composables/useIncident.ts';
 import { incidentTypeFor } from '../../../composables/usePluginSettings.ts';
@@ -1353,8 +1424,11 @@ async function onSave(): Promise<void> {
     }
 }
 
+/** Which "Other notes" folds the user opened, so one stays open while its text is cleared. */
+const notesOpen = reactive({ aid: false, amb: false, hosp: false });
+
 const templateInput = ref<HTMLInputElement | null>(null);
-const pendingTemplate = ref<{ template: IapTemplate; changes: string[] } | null>(null);
+const pendingTemplate = ref<{ template: IapTemplate; changes: string[]; skipped: string[] } | null>(null);
 
 function previewTemplate(text: string): void {
     if (!plan.value) return;
@@ -1366,6 +1440,7 @@ function previewTemplate(text: string): void {
     pendingTemplate.value = {
         template: parsed.template,
         changes: applyTemplate(plan.value, parsed.template).changes,
+        skipped: parsed.skipped,
     };
 }
 

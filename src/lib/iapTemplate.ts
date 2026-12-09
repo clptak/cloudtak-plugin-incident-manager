@@ -7,7 +7,7 @@
  * the built-in plugin behave the same.
  */
 import type { IapAssignmentPlan, IapCommsRow, IapContactRow, IapDivision, IapMedical, IapPlan } from './iapPlanPersistence.ts';
-import type { IapMedicalText } from './iapMedical.ts';
+import { copyMedical, mergeMedicalRows, medicalFromValue, type IapMedicalText } from './iapMedical.ts';
 
 export const TEMPLATE_SCHEMA_VERSION = 1;
 
@@ -116,8 +116,12 @@ function record(value: unknown): Record<string, unknown> {
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-/** The text of a template file as a clean template, or why it cannot be used. */
-export function parseTemplate(text: string): { template: IapTemplate } | { error: string } {
+/**
+ * The text of a template file as a clean template, or why it cannot be used.
+ * `skipped` names anything left out for being the wrong type, so the preview
+ * can say so instead of dropping it silently (#65).
+ */
+export function parseTemplate(text: string): { template: IapTemplate; skipped: string[] } | { error: string } {
     if (text.length > MAX_TEMPLATE_CHARS) return { error: 'That file is too large to be a template.' };
     let raw: unknown;
     try {
@@ -131,7 +135,8 @@ export function parseTemplate(text: string): { template: IapTemplate } | { error
         return { error: `This template uses version ${String(rec.schemaVersion)}; this Incident Manager reads version ${TEMPLATE_SCHEMA_VERSION}.` };
     }
     const base = record(rec.base);
-    const medical = record(base.medical);
+    const skipped: string[] = [];
+    const cleanMedical = medicalFromValue(base.medical, skipped);
     const safety = str(base.siteSafetyRequired);
     return {
         template: {
@@ -145,12 +150,7 @@ export function parseTemplate(text: string): { template: IapTemplate } | { error
                 situationalAwareness: str(base.situationalAwareness),
                 comms: commsRows(base.comms),
                 commsSpecialInstructions: str(base.commsSpecialInstructions),
-                medical: {
-                    aidStations: str(medical.aidStations),
-                    transportation: str(medical.transportation),
-                    hospitals: str(medical.hospitals),
-                    emergencyProcedures: str(medical.emergencyProcedures),
-                },
+                medical: cleanMedical,
                 safetyMessage: str(base.safetyMessage),
                 siteSafetyRequired: safety === 'yes' || safety === 'no' ? safety : '',
                 siteSafetyLocation: str(base.siteSafetyLocation),
@@ -158,6 +158,7 @@ export function parseTemplate(text: string): { template: IapTemplate } | { error
             divisions: templateDivisions(rec.divisions),
             assignments: templateAssignments(rec.assignments),
         },
+        skipped,
     };
 }
 
@@ -174,7 +175,7 @@ export function templateFromPlan(plan: IapPlan, name: string, reviewedOn: string
             situationalAwareness: plan.situationalAwareness.trim(),
             comms: plan.comms.map((row) => ({ ...row })),
             commsSpecialInstructions: plan.commsSpecialInstructions.trim(),
-            medical: { ...plan.medical },
+            medical: medicalFromValue(plan.medical),
             safetyMessage: plan.safetyMessage.trim(),
             siteSafetyRequired: plan.siteSafetyRequired,
             siteSafetyLocation: plan.siteSafetyLocation.trim(),
@@ -213,7 +214,7 @@ export function applyTemplate(plan: IapPlan, template: IapTemplate): TemplateApp
         ...plan,
         objectives: [...plan.objectives],
         comms: plan.comms.map((row) => ({ ...row })),
-        medical: { ...plan.medical },
+        medical: copyMedical(plan.medical),
         divisions: plan.divisions.map((d) => ({ ...d })),
         assignments: [...plan.assignments],
     };
@@ -258,6 +259,9 @@ export function applyTemplate(plan: IapPlan, template: IapTemplate): TemplateApp
         next.medical[key] = base.medical[key];
         changes.push(`${medicalLabels[key]} (ICS 206)`);
     }
+    const rows = mergeMedicalRows(next.medical, base.medical);
+    next.medical = rows.medical;
+    changes.push(...rows.changes);
 
     const lower = (text: string): string => text.trim().toLowerCase();
 

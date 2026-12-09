@@ -88,53 +88,94 @@ function str(value: unknown): string {
     return typeof value === 'string' ? value : '';
 }
 
-function yesNo(value: unknown): YesNo {
-    return value === 'yes' || value === 'no' ? value : '';
-}
-
-function records(value: unknown): Record<string, unknown>[] {
-    return Array.isArray(value)
-        ? value.filter((r): r is Record<string, unknown> => !!r && typeof r === 'object' && !Array.isArray(r))
-        : [];
-}
-
 function hasText(row: object): boolean {
     return Object.values(row).some((v) => (typeof v === 'string' ? v.trim() !== '' : v === true));
 }
 
-export function aidStationRowsFrom(value: unknown): IapAidStationRow[] {
-    return records(value).map((r) => ({
-        name: str(r.name), location: str(r.location), contact: str(r.contact),
-        paramedics: yesNo(r.paramedics),
-    })).filter(hasText).slice(0, AID_STATION_ROWS);
+type FieldKind = 'text' | 'yesno' | 'level' | 'flag';
+
+/** How each row field is read; a value of the wrong type is skipped and named. */
+const AID_FIELDS: Record<keyof IapAidStationRow, FieldKind> = {
+    name: 'text', location: 'text', contact: 'text', paramedics: 'yesno',
+};
+const AMBULANCE_FIELDS: Record<keyof IapAmbulanceRow, FieldKind> = {
+    service: 'text', location: 'text', contact: 'text', level: 'level',
+};
+const HOSPITAL_FIELDS: Record<keyof IapHospitalRow, FieldKind> = {
+    name: 'text', address: 'text', contact: 'text', airTime: 'text', groundTime: 'text',
+    traumaCenter: 'flag', traumaLevel: 'text', burnCenter: 'yesno', helipad: 'yesno',
+};
+
+function fieldValue(kind: FieldKind, value: unknown): { value: string | boolean; ok: boolean } {
+    const empty = kind === 'flag' ? false : '';
+    if (value === undefined || value === null) return { value: empty, ok: true };
+    if (kind === 'text') return typeof value === 'string' ? { value, ok: true } : { value: empty, ok: false };
+    if (kind === 'flag') return typeof value === 'boolean' ? { value, ok: true } : { value: empty, ok: false };
+    const allowed = kind === 'yesno' ? ['yes', 'no', ''] : ['ALS', 'BLS', ''];
+    return typeof value === 'string' && allowed.includes(value) ? { value, ok: true } : { value: empty, ok: false };
 }
 
-export function ambulanceRowsFrom(value: unknown): IapAmbulanceRow[] {
-    return records(value).map((r) => ({
-        service: str(r.service), location: str(r.location), contact: str(r.contact),
-        level: (r.level === 'ALS' || r.level === 'BLS' ? r.level : '') as IapAmbulanceRow['level'],
-    })).filter(hasText).slice(0, AMBULANCE_ROWS);
+/**
+ * Rows read safely. A table that is not a list, a row that is not an object,
+ * a field of the wrong type and rows past the form's limit are left out, and
+ * each is named in `skipped` so a template preview can say so.
+ */
+function cleanRows<T extends object>(
+    value: unknown, label: string, fields: Record<string, FieldKind>, cap: number, skipped: string[],
+): T[] {
+    if (value === undefined || value === null) return [];
+    if (!Array.isArray(value)) {
+        skipped.push(`${label}: not a list (skipped)`);
+        return [];
+    }
+    const rows: T[] = [];
+    value.forEach((raw, index) => {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            skipped.push(`${label} ${index + 1}: not a row (skipped)`);
+            return;
+        }
+        const rec = raw as Record<string, unknown>;
+        const row: Record<string, string | boolean> = {};
+        for (const [key, kind] of Object.entries(fields)) {
+            const read = fieldValue(kind, rec[key]);
+            row[key] = read.value;
+            if (!read.ok) skipped.push(`${label} ${index + 1}: "${key}" has the wrong type (skipped)`);
+        }
+        if (hasText(row)) rows.push(row as T);
+    });
+    if (rows.length > cap) {
+        skipped.push(`${label}: ${rows.length - cap} row${rows.length - cap === 1 ? '' : 's'} past the form's ${cap} (skipped)`);
+    }
+    return rows.slice(0, cap);
 }
 
-export function hospitalRowsFrom(value: unknown): IapHospitalRow[] {
-    return records(value).map((r) => ({
-        name: str(r.name), address: str(r.address), contact: str(r.contact),
-        airTime: str(r.airTime), groundTime: str(r.groundTime),
-        traumaCenter: r.traumaCenter === true, traumaLevel: str(r.traumaLevel),
-        burnCenter: yesNo(r.burnCenter), helipad: yesNo(r.helipad),
-    })).filter(hasText).slice(0, HOSPITAL_ROWS);
+export function aidStationRowsFrom(value: unknown, skipped: string[] = []): IapAidStationRow[] {
+    return cleanRows<IapAidStationRow>(value, 'Aid station', AID_FIELDS, AID_STATION_ROWS, skipped);
+}
+
+export function ambulanceRowsFrom(value: unknown, skipped: string[] = []): IapAmbulanceRow[] {
+    return cleanRows<IapAmbulanceRow>(value, 'Ambulance service', AMBULANCE_FIELDS, AMBULANCE_ROWS, skipped);
+}
+
+export function hospitalRowsFrom(value: unknown, skipped: string[] = []): IapHospitalRow[] {
+    return cleanRows<IapHospitalRow>(value, 'Hospital', HOSPITAL_FIELDS, HOSPITAL_ROWS, skipped);
 }
 
 /**
  * A saved Medical Plan read back safely. Empty rows are dropped, and a table
  * with no rows has no row list at all, so an IAP without rows saves exactly
- * as it did before.
+ * as it did before. Anything left out for being the wrong type is named in
+ * `skipped`.
  */
-export function medicalFromValue(raw: unknown): IapMedical {
+export function medicalFromValue(raw: unknown, skipped: string[] = []): IapMedical {
     const med = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
-    const aid = aidStationRowsFrom(med.aidStationRows);
-    const amb = ambulanceRowsFrom(med.ambulanceRows);
-    const hosp = hospitalRowsFrom(med.hospitalRows);
+    for (const key of MEDICAL_TEXT_KEYS) {
+        const v = med[key];
+        if (v !== undefined && v !== null && typeof v !== 'string') skipped.push(`${key}: must be text (skipped)`);
+    }
+    const aid = aidStationRowsFrom(med.aidStationRows, skipped);
+    const amb = ambulanceRowsFrom(med.ambulanceRows, skipped);
+    const hosp = hospitalRowsFrom(med.hospitalRows, skipped);
     return {
         aidStations: str(med.aidStations),
         transportation: str(med.transportation),
@@ -233,4 +274,45 @@ export function ics206MedicalFields(medical: IapMedical): { text: Record<string,
         ? [medical.emergencyProcedures.trim(), ...moved].filter(Boolean).join('\n\n')
         : medical.emergencyProcedures;
     return { text, check };
+}
+
+function plural(n: number, one: string, many: string): string {
+    return `${n} ${n === 1 ? one : many}`;
+}
+
+/**
+ * Add the template's rows a plan does not have, table by table, up to the
+ * form's limit. A row counts as already there when its first column matches
+ * (name or service, ignoring case). Nothing in the plan is replaced.
+ * Returns the merged Medical Plan and one line per thing added.
+ */
+export function mergeMedicalRows(plan: IapMedical, template: IapMedical): { medical: IapMedical; changes: string[] } {
+    const medical = copyMedical(plan);
+    const changes: string[] = [];
+    const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+    function addTo<T extends object>(
+        have: T[] | undefined, want: T[] | undefined, key: (row: T) => string, cap: number,
+        label: [string, string], set: (rows: T[]) => void,
+    ): void {
+        const rows = [...(have ?? [])];
+        const fresh = (want ?? []).filter((w) => !rows.some((h) => key(w) ? same(key(h), key(w)) : false));
+        const room = Math.max(0, cap - rows.length);
+        const take = fresh.slice(0, room);
+        if (take.length) {
+            set([...rows, ...take.map((r) => ({ ...r }))]);
+            changes.push(`${plural(take.length, label[0], label[1])} (ICS 206)`);
+        }
+        if (fresh.length > take.length) {
+            changes.push(`${plural(fresh.length - take.length, label[0], label[1])} not added: the form holds ${cap} (ICS 206)`);
+        }
+    }
+
+    addTo(medical.aidStationRows, template.aidStationRows, (r) => r.name, AID_STATION_ROWS,
+        ['aid station', 'aid stations'], (rows) => { medical.aidStationRows = rows; });
+    addTo(medical.ambulanceRows, template.ambulanceRows, (r) => r.service, AMBULANCE_ROWS,
+        ['ambulance service', 'ambulance services'], (rows) => { medical.ambulanceRows = rows; });
+    addTo(medical.hospitalRows, template.hospitalRows, (r) => r.name, HOSPITAL_ROWS,
+        ['hospital', 'hospitals'], (rows) => { medical.hospitalRows = rows; });
+    return { medical, changes };
 }
