@@ -730,6 +730,254 @@
                         ICS 206 Medical &amp; ICS 208 Safety
                     </p>
                 </template>
+                <p class='form-text mt-0'>
+                    Fill in the rows to complete the official ICS 206 table by table. The text boxes
+                    below the tables stay for anything that does not fit; where a table has rows,
+                    its text prints under Special Medical Emergency Procedures.
+                </p>
+
+                <div class='fw-bold small mb-1'>
+                    Medical aid stations <span class='text-muted fw-normal'>(up to {{ AID_STATION_ROWS }})</span>
+                </div>
+                <div
+                    v-for='(row, i) in plan.medical.aidStationRows ?? []'
+                    :key='`aid-${i}`'
+                    class='row g-1 mb-1'
+                >
+                    <div class='col-md-3'>
+                        <TablerInput
+                            v-model='row.name'
+                            :label='i === 0 ? "Name" : undefined'
+                        />
+                    </div>
+                    <div class='col-md-3'>
+                        <TablerInput
+                            v-model='row.location'
+                            :label='i === 0 ? "Location" : undefined'
+                        />
+                    </div>
+                    <div class='col-md-3'>
+                        <TablerInput
+                            v-model='row.contact'
+                            :label='i === 0 ? "Contact number(s) / frequency" : undefined'
+                        />
+                    </div>
+                    <div class='col-md-2'>
+                        <label
+                            v-if='i === 0'
+                            class='form-label'
+                        >Paramedics on site?</label>
+                        <select
+                            v-model='row.paramedics'
+                            class='form-select'
+                            aria-label='Paramedics on site'
+                        >
+                            <option value=''>
+                                —
+                            </option>
+                            <option value='yes'>
+                                Yes
+                            </option>
+                            <option value='no'>
+                                No
+                            </option>
+                        </select>
+                    </div>
+                    <div class='col-md-1 d-flex align-items-end'>
+                        <button
+                            class='btn btn-outline-danger btn-sm'
+                            :aria-label='`Remove aid station ${i + 1}`'
+                            @click='plan.medical.aidStationRows?.splice(i, 1)'
+                        >
+                            ×
+                        </button>
+                    </div>
+                </div>
+                <button
+                    class='btn btn-outline-primary btn-sm mb-3'
+                    :disabled='(plan.medical.aidStationRows?.length ?? 0) >= AID_STATION_ROWS'
+                    @click='(plan.medical.aidStationRows ??= []).push(blankAidStationRow())'
+                >
+                    + Aid station
+                </button>
+
+                <div class='fw-bold small mb-1'>
+                    Transportation <span class='text-muted fw-normal'>(ambulance services, up to {{ AMBULANCE_ROWS }})</span>
+                </div>
+                <div
+                    v-for='(row, i) in plan.medical.ambulanceRows ?? []'
+                    :key='`amb-${i}`'
+                    class='row g-1 mb-1'
+                >
+                    <div class='col-md-3'>
+                        <TablerInput
+                            v-model='row.service'
+                            :label='i === 0 ? "Ambulance service" : undefined'
+                        />
+                    </div>
+                    <div class='col-md-3'>
+                        <TablerInput
+                            v-model='row.location'
+                            :label='i === 0 ? "Location" : undefined'
+                        />
+                    </div>
+                    <div class='col-md-3'>
+                        <TablerInput
+                            v-model='row.contact'
+                            :label='i === 0 ? "Contact number(s) / frequency" : undefined'
+                        />
+                    </div>
+                    <div class='col-md-2'>
+                        <label
+                            v-if='i === 0'
+                            class='form-label'
+                        >Level of service</label>
+                        <select
+                            v-model='row.level'
+                            class='form-select'
+                            aria-label='Level of service'
+                        >
+                            <option value=''>
+                                —
+                            </option>
+                            <option value='ALS'>
+                                ALS
+                            </option>
+                            <option value='BLS'>
+                                BLS
+                            </option>
+                        </select>
+                    </div>
+                    <div class='col-md-1 d-flex align-items-end'>
+                        <button
+                            class='btn btn-outline-danger btn-sm'
+                            :aria-label='`Remove ambulance service ${i + 1}`'
+                            @click='plan.medical.ambulanceRows?.splice(i, 1)'
+                        >
+                            ×
+                        </button>
+                    </div>
+                </div>
+                <button
+                    class='btn btn-outline-primary btn-sm mb-3'
+                    :disabled='(plan.medical.ambulanceRows?.length ?? 0) >= AMBULANCE_ROWS'
+                    @click='(plan.medical.ambulanceRows ??= []).push(blankAmbulanceRow())'
+                >
+                    + Ambulance service
+                </button>
+
+                <div class='fw-bold small mb-1'>
+                    Hospitals <span class='text-muted fw-normal'>(up to {{ HOSPITAL_ROWS }})</span>
+                </div>
+                <div
+                    v-for='(row, i) in plan.medical.hospitalRows ?? []'
+                    :key='`hosp-${i}`'
+                    class='border rounded-2 p-2 mb-2'
+                >
+                    <div class='row g-1'>
+                        <div class='col-md-4'>
+                            <TablerInput
+                                v-model='row.name'
+                                label='Hospital name'
+                            />
+                        </div>
+                        <div class='col-md-4'>
+                            <TablerInput
+                                v-model='row.address'
+                                label='Address (latitude / longitude if helipad)'
+                            />
+                        </div>
+                        <div class='col-md-3'>
+                            <TablerInput
+                                v-model='row.contact'
+                                label='Contact number(s) / frequency'
+                            />
+                        </div>
+                        <div class='col-md-1 d-flex align-items-end'>
+                            <button
+                                class='btn btn-outline-danger btn-sm'
+                                :aria-label='`Remove hospital ${i + 1}`'
+                                @click='plan.medical.hospitalRows?.splice(i, 1)'
+                            >
+                                ×
+                            </button>
+                        </div>
+                    </div>
+                    <div class='row g-1 mt-1 align-items-end'>
+                        <div class='col-6 col-md-2'>
+                            <TablerInput
+                                v-model='row.airTime'
+                                label='Travel time, air'
+                            />
+                        </div>
+                        <div class='col-6 col-md-2'>
+                            <TablerInput
+                                v-model='row.groundTime'
+                                label='Travel time, ground'
+                            />
+                        </div>
+                        <div class='col-6 col-md-2'>
+                            <label class='form-check mb-2'>
+                                <input
+                                    v-model='row.traumaCenter'
+                                    type='checkbox'
+                                    class='form-check-input'
+                                >
+                                <span class='form-check-label'>Trauma center</span>
+                            </label>
+                        </div>
+                        <div class='col-6 col-md-2'>
+                            <TablerInput
+                                v-model='row.traumaLevel'
+                                label='Trauma level'
+                            />
+                        </div>
+                        <div class='col-6 col-md-2'>
+                            <label class='form-label'>Burn center</label>
+                            <select
+                                v-model='row.burnCenter'
+                                class='form-select'
+                                aria-label='Burn center'
+                            >
+                                <option value=''>
+                                    —
+                                </option>
+                                <option value='yes'>
+                                    Yes
+                                </option>
+                                <option value='no'>
+                                    No
+                                </option>
+                            </select>
+                        </div>
+                        <div class='col-6 col-md-2'>
+                            <label class='form-label'>Helipad</label>
+                            <select
+                                v-model='row.helipad'
+                                class='form-select'
+                                aria-label='Helipad'
+                            >
+                                <option value=''>
+                                    —
+                                </option>
+                                <option value='yes'>
+                                    Yes
+                                </option>
+                                <option value='no'>
+                                    No
+                                </option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <button
+                    class='btn btn-outline-primary btn-sm mb-3'
+                    :disabled='(plan.medical.hospitalRows?.length ?? 0) >= HOSPITAL_ROWS'
+                    @click='(plan.medical.hospitalRows ??= []).push(blankHospitalRow())'
+                >
+                    + Hospital
+                </button>
+
                 <div class='row g-2'>
                     <div class='col-md-6'>
                         <TablerInput
@@ -939,6 +1187,14 @@ import {
     readLibraryTemplate,
     saveLibraryTemplate,
 } from '../../../lib/templateLibraryStore.ts';
+import {
+    AID_STATION_ROWS,
+    AMBULANCE_ROWS,
+    HOSPITAL_ROWS,
+    blankAidStationRow,
+    blankAmbulanceRow,
+    blankHospitalRow,
+} from '../../../lib/iapMedical.ts';
 import {
     blankAircraftRow,
     blankCommsListRow,
