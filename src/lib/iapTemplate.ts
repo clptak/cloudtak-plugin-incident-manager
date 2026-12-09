@@ -7,6 +7,7 @@
  * the built-in plugin behave the same.
  */
 import type { IapAssignmentPlan, IapCommsRow, IapContactRow, IapDivision, IapMedical, IapPlan } from './iapPlanPersistence.ts';
+import type { IapMedicalText } from './iapMedical.ts';
 
 export const TEMPLATE_SCHEMA_VERSION = 1;
 
@@ -248,11 +249,11 @@ export function applyTemplate(plan: IapPlan, template: IapTemplate): TemplateApp
         changes.push('Site safety plan required (ICS 208)');
     }
 
-    const medicalLabels: Record<keyof IapMedical, string> = {
+    const medicalLabels: Record<keyof IapMedicalText, string> = {
         aidStations: 'Aid stations', transportation: 'Transportation',
         hospitals: 'Hospitals', emergencyProcedures: 'Emergency procedures',
     };
-    for (const key of Object.keys(medicalLabels) as (keyof IapMedical)[]) {
+    for (const key of Object.keys(medicalLabels) as (keyof IapMedicalText)[]) {
         if (!base.medical[key] || next.medical[key].trim()) continue;
         next.medical[key] = base.medical[key];
         changes.push(`${medicalLabels[key]} (ICS 206)`);

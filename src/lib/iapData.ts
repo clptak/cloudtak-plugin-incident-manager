@@ -18,6 +18,7 @@ import { resourceAssignmentsFromSchemaValue, type ResourceAssignment } from './r
 import { iapFormPlan as planForms, isUasLabel, type IncidentCategory } from '../domain/iap.ts';
 import type { FilledForm, IapFormId, IapSection } from './iapPdf.ts';
 import type { IapAssignmentPlan, IapPlan } from './iapPlanPersistence.ts';
+import { hasMedicalContent as medicalHasContent, ics206MedicalFields } from './iapMedical.ts';
 
 export type { IncidentCategory };
 
@@ -284,14 +285,13 @@ function ics205a(plan: IapPlan, ctx: IapContext): FilledForm {
 }
 
 function ics206(plan: IapPlan, ctx: IapContext): FilledForm {
+    // §3 aid stations, §4 transportation, §5 hospitals: rows when the plan has them (#65).
+    const medical = ics206MedicalFields(plan.medical);
     return {
+        check: medical.check,
         text: {
             ...header(plan, ctx, '1 Incident Name_10'),
-            // §5 Medical aid stations / §6 transportation / §7 hospitals rows.
-            NameRow1: plan.medical.aidStations,
-            'Ambulance ServiceRow1': plan.medical.transportation,
-            'Hospital NameRow1': plan.medical.hospitals,
-            'Special Medical Emergency Procedures': plan.medical.emergencyProcedures,
+            ...medical.text,
             '7 Prepared by Medical Unit Leader Name': preparerFor(plan, 'ics206'),
             '8 Approved by Safety Officer Name': plan.org.safetyOfficer,
             DateTime_10: preparedStamp(plan),
@@ -388,10 +388,7 @@ function ics220(plan: IapPlan, ctx: IapContext, chunk = 0): FilledForm {
 }
 
 export function hasMedicalContent(plan: IapPlan): boolean {
-    return Boolean(
-        plan.medical.aidStations.trim() || plan.medical.transportation.trim()
-        || plan.medical.hospitals.trim() || plan.medical.emergencyProcedures.trim(),
-    );
+    return medicalHasContent(plan.medical);
 }
 
 /** Which forms make up the IAP for this plan (domain rule). */

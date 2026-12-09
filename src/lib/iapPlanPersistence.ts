@@ -15,6 +15,7 @@ import { loadMissionSchema, saveMissionSchema, type MissionSchema } from './miss
 import type { IapInputs } from './iapData.ts';
 import { priorPlanFor } from '../domain/iap.ts';
 import { countsInSearchMath, workAssignmentText } from '../domain/assignmentKind.ts';
+import { blankMedical, copyMedical, medicalFromValue, type IapMedical } from './iapMedical.ts';
 
 
 
@@ -121,12 +122,8 @@ export interface IapOrg {
     financeChief: string;
 }
 
-export interface IapMedical {
-    aidStations: string;
-    transportation: string;
-    hospitals: string;
-    emergencyProcedures: string;
-}
+// The Medical Plan (ICS 206) and its optional rows live in iapMedical.ts (#65).
+export type { IapMedical } from './iapMedical.ts';
 
 export interface IapUas {
     /** Explicit include switch — defaults on when a UAS resource is assigned. */
@@ -283,7 +280,6 @@ export function iapPlanFromValue(raw: unknown, opNumber: number): IapPlan | null
     if (!raw || typeof raw !== 'object') return null;
     const rec = raw as Record<string, unknown>;
     const org = (rec.org && typeof rec.org === 'object' ? rec.org : {}) as Record<string, unknown>;
-    const med = (rec.medical && typeof rec.medical === 'object' ? rec.medical : {}) as Record<string, unknown>;
     const uas = (rec.uas && typeof rec.uas === 'object' ? rec.uas : {}) as Record<string, unknown>;
     const safety = str(rec.siteSafetyRequired);
     return {
@@ -324,12 +320,7 @@ export function iapPlanFromValue(raw: unknown, opNumber: number): IapPlan | null
             ics206: str((rec.preparers as Record<string, unknown> | undefined)?.ics206),
             ics220: str((rec.preparers as Record<string, unknown> | undefined)?.ics220),
         },
-        medical: {
-            aidStations: str(med.aidStations),
-            transportation: str(med.transportation),
-            hospitals: str(med.hospitals),
-            emergencyProcedures: str(med.emergencyProcedures),
-        },
+        medical: medicalFromValue(rec.medical),
         safetyMessage: str(rec.safetyMessage),
         uas: {
             include: uas.include === true,
@@ -440,9 +431,7 @@ export function prefillIapPlan(input: IapInputs, previous?: IapPlan | null): Iap
                 { ...blankCommsRow(), func: 'Tactical', channelName: f.carToCarChannel, assignment: 'Field teams' },
                 { ...blankCommsRow(), func: 'Alternate', channelName: f.alternateChannel, assignment: 'As directed' },
             ].filter((c) => c.channelName.trim()),
-        medical: previous?.medical ?? {
-            aidStations: '', transportation: '', hospitals: '', emergencyProcedures: '',
-        },
+        medical: previous?.medical ? copyMedical(previous.medical) : blankMedical(),
         safetyMessage: previous?.safetyMessage
             || [f.situationSummary, f.weatherSummary].filter(Boolean).join('\n\n'),
         uas: {
