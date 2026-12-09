@@ -266,6 +266,29 @@
                     </button>
                 </div>
                 <template v-if='elapsedMode === "times"'>
+                    <div
+                        v-if='subjectOptions.length > 1'
+                        class='mb-2'
+                    >
+                        <label class='form-label mb-1'>Subject</label>
+                        <select
+                            v-model='pickedSubjectId'
+                            class='form-select form-select-sm'
+                            aria-label='Subject whose times to use'
+                            @change='onPickSubject'
+                        >
+                            <option
+                                v-for='subject in subjectOptions'
+                                :key='subject.id'
+                                :value='subject.id'
+                            >
+                                {{ subject.label }}
+                            </option>
+                        </select>
+                        <div class='form-text'>
+                            Times come from Subject Information. Choosing another subject replaces both.
+                        </div>
+                    </div>
                     <TablerInput
                         v-model='timeMissing'
                         label='Time Missing'
@@ -1138,6 +1161,13 @@ import { publishIppToOp } from '../../../lib/opAssignmentPersistence.ts';
 import NavHelpButton from '../../NavHelpButton.vue';
 import { MPH_TO_KMH, SPEED_PRESETS, convertSpeedText, unitLabel, type SpeedUnit } from '../../../lib/wisarTravelTime.ts';
 import { listLogs } from '../../../lib/offline.ts';
+import { subjectsFromSchema } from '../../../lib/subjectsPersistence.ts';
+import {
+    defaultSubject,
+    prefillTheoreticalTimes,
+    timesForPickedSubject,
+    type SubjectTimes,
+} from '../../../lib/theoreticalTimes.ts';
 
 const SEARCH_AREA_KEYWORD = 'search-area';
 const SEARCH_AREA_FOLDER = 'Search Area';
@@ -1337,6 +1367,17 @@ const validCustomRanges = computed(() =>
 // Theoretical
 const timeMissing = ref('');
 const timeReportedMissing = ref('');
+/** Subjects with times entered in Subject Information, for the Theoretical card (#68). */
+const subjectOptions = ref<SubjectTimes[]>([]);
+const pickedSubjectId = ref('');
+const cadCallCreated = ref('');
+function onPickSubject(): void {
+    const subject = subjectOptions.value.find((s) => s.id === pickedSubjectId.value);
+    if (!subject) return;
+    const times = timesForPickedSubject(subject, cadCallCreated.value);
+    timeMissing.value = times.missing;
+    timeReportedMissing.value = times.reported;
+}
 /** 'times' = Time Reported Missing − Time Missing; 'duration' = hours/minutes typed in. */
 const elapsedMode = ref<'times' | 'duration'>('times');
 const durationHours = ref('');
@@ -1511,7 +1552,7 @@ async function loadAreas(sub?: LoadedSub): Promise<void> {
     }
 }
 
-/** Prefill Theoretical Time Reported Missing and IPP from mission_schema.json. */
+/** Prefill the Theoretical times and IPP from mission_schema.json. */
 async function loadSchemaPrefills(): Promise<void> {
     loadingRowSegments.value = true;
     try {
@@ -1520,11 +1561,26 @@ async function loadSchemaPrefills(): Promise<void> {
         rowSegments.value = rowSegmentsFromSchema(schema);
         searchSegments.value = segmentsFromSchema(schema);
         rowContentHash.value = contentHash;
-        const created = schema.cad_data?.call_timestamps?.call_created?.trim() ?? '';
-        if (created) {
-            const local = toDatetimeLocalInput(created);
-            if (local) timeReportedMissing.value = local;
-        }
+        // Time Missing and Time Reported Missing start from Subject Information (#68),
+        // the CAD call time being the fallback for the reported time. A field that
+        // already has a value is left alone, so a reload never undoes the operator's edit.
+        cadCallCreated.value = toDatetimeLocalInput(schema.cad_data?.call_timestamps?.call_created?.trim() ?? '');
+        subjectOptions.value = subjectsFromSchema(schema).map((f) => ({
+            id: f.subjectCaseID,
+            label: f.subjectName.trim() ? `${f.subjectCaseID} — ${f.subjectName.trim()}` : `Subject ${f.subjectCaseID}`,
+            wentMissing: toDatetimeLocalInput(f.subjectTimeWentMissing),
+            reportedMissing: toDatetimeLocalInput(f.subjectTimeReportedMissing),
+        }));
+        const subject = subjectOptions.value.find((s) => s.id === pickedSubjectId.value)
+            ?? defaultSubject(subjectOptions.value);
+        pickedSubjectId.value = subject?.id ?? '';
+        const times = prefillTheoreticalTimes(
+            { missing: timeMissing.value, reported: timeReportedMissing.value },
+            subject,
+            cadCallCreated.value,
+        );
+        timeMissing.value = times.missing;
+        timeReportedMissing.value = times.reported;
         const stored = readIppFromSchema(schema);
         if (stored) {
             schemaIppCoords.value = [stored.lng, stored.lat];
