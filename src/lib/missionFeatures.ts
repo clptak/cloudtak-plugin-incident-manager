@@ -262,6 +262,33 @@ export async function updateMissionFeatureRemarks(opts: {
 }
 
 /**
+ * Rename an existing mission CoT in place: same uid, shape and style.
+ * Returns `missing` when the uuid is not on the mission.
+ */
+export async function renameMissionFeature(opts: {
+    missionGuid: string;
+    missionToken?: string;
+    uid: string;
+    callsign: string;
+}): Promise<'updated' | 'missing'> {
+    const sub = await loadSubscription(opts.missionGuid, {
+        missiontoken: opts.missionToken,
+        subscribed: true,
+        reload: false,
+    });
+
+    const feats = await sub.feature.list({ refresh: true }) as Feature[];
+    const match = feats.find((f) => String(f.id) === opts.uid);
+    if (!match) return 'missing';
+
+    const feat = toPlainFeature(match);
+    feat.properties = { ...feat.properties, callsign: opts.callsign };
+
+    await pushFeatureToMission(opts.missionGuid, feat, opts.missionToken);
+    return 'updated';
+}
+
+/**
  * Delete a feature from a mission by its CoT uuid via the REST endpoint
  * (DELETE /api/marti/missions/:guid/cot/:uid). Used to drop a ring polygon when
  * its search-area log entry is removed.
