@@ -22,7 +22,7 @@
                 <TablerInlineAlert
                     class='mb-3'
                     severity='info'
-                    description='Segment names need to be numbered following ICS convention. Letters are for Divisions.'
+                    description='Segment names need to be numbered following ICS convention. Letters are for Divisions. Polygons are numbered 01, 02, 03… in the order you tick them, whatever they are named, and renamed on the map. Use Renumber to change a number afterwards.'
                 />
                 <label class='form-label'>Select segments from the active DataSync (multiple)</label>
                 <div
@@ -39,7 +39,7 @@
                         v-else-if='!availablePolygons.length'
                         class='text-muted small'
                     >
-                        No numbered segment polygons in the active DataSync.
+                        No polygons to add as segments in the active DataSync.
                     </div>
                     <label
                         v-if='!loadingFeatures && availablePolygons.length > 1'
@@ -67,7 +67,11 @@
                             :value='p.uid'
                             class='form-check-input'
                         >
-                        <span>{{ p.callsign }}</span>
+                        <span>{{ p.callsign || 'Unnamed polygon' }}</span>
+                        <span
+                            v-if='pendingNumbers[p.uid]'
+                            class='text-muted small'
+                        >→ will be segment {{ pendingNumbers[p.uid] }}</span>
                     </label>
                 </div>
                 <button
@@ -140,6 +144,21 @@
                         </button>
                     </p>
                 </template>
+                <div
+                    v-if='numberingWarning'
+                    class='alert alert-warning d-flex align-items-center gap-2 mb-2'
+                    role='alert'
+                >
+                    <span>Segment numbers are out of order. {{ numberingWarning }}</span>
+                    <button
+                        type='button'
+                        class='btn btn-warning btn-sm ms-auto flex-shrink-0'
+                        :disabled='saving'
+                        @click='onPutInOrder'
+                    >
+                        Put in order
+                    </button>
+                </div>
 
                 <div
                     v-if='loadingSegments'
@@ -227,7 +246,7 @@
                                             :key='p.uid'
                                             :value='p.uid'
                                         >
-                                            {{ p.callsign }}{{ suggestions[row.uid] === p.uid ? ' (matches)' : '' }}
+                                            {{ p.callsign || 'Unnamed polygon' }}{{ suggestions[row.uid] === p.uid ? ' (matches)' : '' }}
                                         </option>
                                     </select>
                                     <button
@@ -244,6 +263,45 @@
                                 </template>
                             </td>
                             <td class='text-end'>
+                                <span
+                                    v-if='renumberUid === row.uid'
+                                    class='d-inline-flex align-items-center gap-2 me-2'
+                                >
+                                    <input
+                                        v-model='renumberValue'
+                                        type='text'
+                                        inputmode='numeric'
+                                        class='form-control form-control-sm'
+                                        style='max-width: 5rem'
+                                        :aria-label='`New number for segment ${row.callsign}`'
+                                        @keydown.enter.prevent='onRenumber'
+                                        @keydown.esc='renumberUid = ""'
+                                    >
+                                    <button
+                                        type='button'
+                                        class='btn btn-primary btn-sm'
+                                        :disabled='saving'
+                                        @click='onRenumber'
+                                    >
+                                        Save
+                                    </button>
+                                    <button
+                                        type='button'
+                                        class='btn btn-sm btn-link p-0'
+                                        @click='renumberUid = ""'
+                                    >
+                                        Cancel
+                                    </button>
+                                </span>
+                                <button
+                                    v-else
+                                    type='button'
+                                    class='btn btn-sm btn-link p-0 me-2'
+                                    :disabled='saving'
+                                    @click='renumberUid = row.uid; renumberValue = row.callsign'
+                                >
+                                    Renumber
+                                </button>
                                 <button
                                     v-if='!row.undrawn'
                                     type='button'
@@ -370,17 +428,26 @@ import {
     missionAuthToken,
     schemaMission,
 } from '../../../lib/incidentSubscription.ts';
-import { deletePolygonFromMission, pushPolygonToMission } from '../../../lib/missionFeatures.ts';
+import { deletePolygonFromMission, pushPolygonToMission, renameMissionFeature, type RingStyle } from '../../../lib/missionFeatures.ts';
 import { fractionsFromAreas } from '../../../domain/rollup.ts';
 import { splitRegisteredSegment } from '../../../lib/segmentSplit.ts';
 import { ringCentroid, ringFromGeometry } from '../../../lib/polygonRing.ts';
+import {
+    freeSegmentNames,
+    isSegmentCandidate,
+    isSegmentNumber,
+    numberingProblem,
+    numbersForPolygons,
+    planRenumber,
+    planSequence,
+    uidsInIncidentManagerFolders,
+} from '../../../lib/segmentCandidates.ts';
 import { loadRowSegmentsFromMission } from '../../../lib/rowSegmentsPersistence.ts';
 import {
     declareSegments,
     isUndrawn,
     markDrawn,
     matchPolygonsToDeclared,
-    nextSegmentNames,
     sameSegmentName,
     UNDRAWN_EXPLAINER,
 } from '../../../lib/declaredSegments.ts';
@@ -394,6 +461,8 @@ interface MissionFeatureRef {
     areaSqMi?: number;
     onCommonMap?: boolean;
     geometry?: Feature['geometry'];
+    /** The polygon's own look, kept when it is renamed in place. */
+    style?: RingStyle;
 }
 
 interface SegmentRow {
@@ -404,9 +473,18 @@ interface SegmentRow {
     undrawn: boolean;
 }
 
-/** ICS segment labels are numeric only (e.g. "1", "12"); letters are for Divisions. */
-function isIntegerCallsign(callsign: string): boolean {
-    return /^\d+$/.test(callsign.trim());
+/** The colours and line a polygon already has, so renaming it does not restyle it. */
+function ringStyleFrom(props: Record<string, unknown>): RingStyle {
+    const text = (key: string): string | undefined => (typeof props[key] === 'string' ? props[key] as string : undefined);
+    const num = (key: string): number | undefined => (typeof props[key] === 'number' ? props[key] as number : undefined);
+    const lineStyle = text('stroke-style');
+    return {
+        stroke: text('stroke'),
+        strokeWidth: num('stroke-width'),
+        strokeStyle: lineStyle === 'dashed' || lineStyle === 'dotted' || lineStyle === 'solid' ? lineStyle : undefined,
+        fill: text('fill'),
+        fillOpacity: num('fill-opacity'),
+    };
 }
 
 const {
@@ -447,7 +525,7 @@ const segmentRows = computed<SegmentRow[]>(() =>
             created: rec.created || '',
             undrawn: isUndrawn(rec),
         }))
-        .sort((a, b) => a.callsign.localeCompare(b.callsign) || a.uid.localeCompare(b.uid)),
+        .sort((a, b) => a.callsign.localeCompare(b.callsign, undefined, { numeric: true }) || a.uid.localeCompare(b.uid)),
 );
 
 /** Polygons not registered as a segment or R.O.W. segment. */
@@ -468,6 +546,22 @@ const availablePolygons = computed(() => unregisteredPolygons.value.filter(
 
 const linkCandidates = unregisteredPolygons;
 
+/** Numbers in use: segments in the search (declared too) and R.O.W. segments. */
+function takenSegmentNames(registered: SegmentMap): string[] {
+    return [
+        ...Object.values(registered).map((r) => r.callsign),
+        ...Object.values(rowSegments.value).map((r) => r.callsign),
+    ];
+}
+
+/** The ticked polygons, in the order they were ticked: that is the order they are numbered. */
+function tickedPolygons(): MissionFeatureRef[] {
+    return segmentUids.value.flatMap((uid) => missionPolygons.value.find((p) => p.uid === uid) ?? []);
+}
+
+/** The number each selected polygon will take when added (#69), for the list. */
+const pendingNumbers = computed(() => numbersForPolygons(tickedPolygons(), takenSegmentNames(segments.value)));
+
 const suggestions = computed(() => matchPolygonsToDeclared(declaredRows.value, linkCandidates.value));
 const suggestedCount = computed(() => Object.keys(suggestions.value).length);
 
@@ -486,7 +580,7 @@ const declareCount = ref(3);
 const declareNames = computed(() => {
     const n = Number(declareCount.value);
     if (!Number.isInteger(n) || n < 1 || n > 99) return [];
-    return nextSegmentNames([
+    return freeSegmentNames([
         ...Object.values(segments.value).map((s) => s.callsign),
         ...Object.values(rowSegments.value).map((s) => s.callsign),
     ], n);
@@ -511,32 +605,45 @@ async function loadFeatures(): Promise<void> {
         // Candidates come from BOTH maps: hand-drawn polygons land on the common
         // map (CloudTAK draws onto the map's active mission); registered segments
         // live on the MGMT sync. Registration MOVES common-map polygons to MGMT.
-        const collect = (feats: Feature[], onCommonMap: boolean) => feats
+        const collect = (feats: Feature[], onCommonMap: boolean, own: Set<string>) => feats
             .filter((f: Feature) => {
                 const t = (f.geometry as { type?: string })?.type;
                 if (t !== 'Polygon' && t !== 'MultiPolygon') return false;
+                // Any drawn polygon can become a segment, named or not (#69); one with
+                // another name takes the next free number when it is added or linked.
                 const props = (f.properties ?? {}) as { callsign?: string };
-                return typeof props.callsign === 'string' && isIntegerCallsign(props.callsign);
+                return isSegmentCandidate(props.callsign, own.has(String(f.id)));
             })
             .map((f: Feature) => {
-                const props = (f.properties ?? {}) as { callsign?: string };
+                const props = (f.properties ?? {}) as Record<string, unknown>;
                 return {
                     uid: String(f.id),
-                    callsign: (props.callsign as string).trim(),
+                    callsign: typeof props.callsign === 'string' ? props.callsign.trim() : '',
                     areaSqMi: areaSqMi(f.geometry),
                     onCommonMap,
                     geometry: f.geometry,
+                    style: ringStyleFrom(props),
                 };
             });
 
+        // Polygons Incident Manager made (search areas, LPB rings...) are filed in its own
+        // folders; leave them out of the list (#69). No folder list means no filtering.
+        const ownIn = async (sub: { layer: { list: () => Promise<{ name?: string; uids?: readonly { data: string }[] }[]> } }): Promise<Set<string>> => {
+            try {
+                return uidsInIncidentManagerFolders(await sub.layer.list());
+            } catch {
+                return new Set();
+            }
+        };
+
         const commonSub = await loadSub();
-        const commonFeats = collect(await commonSub.feature.list({ refresh: true }), true);
+        const commonFeats = collect(await commonSub.feature.list({ refresh: true }), true, await ownIn(commonSub));
 
         let mgmtFeats: typeof commonFeats = [];
         if (activeMission.value.mgmt) {
             try {
                 const mgmtSub = await loadSchemaSubscription(activeMission.value);
-                mgmtFeats = collect(await mgmtSub.feature.list({ refresh: true }), false);
+                mgmtFeats = collect(await mgmtSub.feature.list({ refresh: true }), false, await ownIn(mgmtSub));
             } catch { /* mgmt features unavailable — common list still usable */ }
         }
 
@@ -609,8 +716,13 @@ async function onAddSegments(): Promise<void> {
         const now = new Date().toISOString();
         const registeredUids: string[] = [];
         let moved = 0;
+        let renamed = 0;
+        // Polygons not named with a number take the next free number (#69).
+        const chosen = tickedPolygons();
+        const newNames = numbersForPolygons(chosen, takenSegmentNames(next));
         for (const uid of [...segmentUids.value]) {
             const poly = missionPolygons.value.find((p) => p.uid === uid);
+            const callsign = newNames[uid] ?? poly?.callsign;
             let finalUid = uid;
             // Hand-drawn polygons land on the common (field-visible) map — MOVE
             // them to the MGMT sync at registration so segments stay Sworn-side.
@@ -620,7 +732,7 @@ async function onAddSegments(): Promise<void> {
                     finalUid = await pushPolygonToMission({
                         missionGuid: planning.guid,
                         missionToken: planning.missionToken,
-                        callsign: poly.callsign,
+                        callsign: callsign ?? '',
                         ring,
                         center: ringCentroid(ring),
                     });
@@ -632,10 +744,27 @@ async function onAddSegments(): Promise<void> {
                         });
                     } catch { /* copy exists in MGMT; stale common copy is cosmetic */ }
                     moved++;
+                    if (newNames[uid]) renamed++;
+                }
+            } else if (newNames[uid] && poly?.geometry) {
+                // Already on the planning map: save it again under its own uid with the
+                // new name, keeping its colours and line.
+                const ring = ringFromGeometry(poly.geometry);
+                if (ring) {
+                    await pushPolygonToMission({
+                        id: uid,
+                        missionGuid: planning.guid,
+                        missionToken: planning.missionToken,
+                        callsign: newNames[uid],
+                        ring,
+                        center: ringCentroid(ring),
+                        style: poly.style,
+                    });
+                    renamed++;
                 }
             }
             next[finalUid] = {
-                callsign: poly?.callsign ?? finalUid,
+                callsign: callsign ?? finalUid,
                 created: next[finalUid]?.created || now,
             };
             registeredUids.push(finalUid);
@@ -653,7 +782,8 @@ async function onAddSegments(): Promise<void> {
         }
         await loadFeatures();
         status.value = `Saved ${registeredUids.length} segment${registeredUids.length === 1 ? '' : 's'}`
-            + (moved ? ` (${moved} moved to ${mission.mgmt?.name ?? 'MGMT'})` : '') + '.';
+            + (moved ? ` (${moved} moved to ${mission.mgmt?.name ?? 'MGMT'})` : '')
+            + '.' + (renamed ? ` ${renamed} renamed to the next free number.` : '');
     } catch (err) {
         statusError.value = true;
         status.value = err instanceof Error ? err.message : String(err);
@@ -767,7 +897,8 @@ const splitChildUids = ref<string[]>([]);
 
 /** Unregistered candidate polygons usable as split children. */
 const splitCandidates = computed(() => missionPolygons.value.filter(
-    (p) => !segments.value[p.uid] && !rowSegments.value[p.uid] && p.uid !== splitParentUid.value,
+    (p) => !segments.value[p.uid] && !rowSegments.value[p.uid] && p.uid !== splitParentUid.value
+        && isSegmentNumber(p.callsign),
 ));
 
 function splitFraction(uid: string): number | null {
@@ -837,6 +968,79 @@ async function onSplitSegment(): Promise<void> {
     } catch (err) {
         statusError.value = true;
         status.value = err instanceof Error ? err.message : String(err);
+    } finally {
+        saving.value = false;
+    }
+}
+
+/** The mission (and token) a segment's polygon lives on, or null when it is not on either map. */
+function polygonHome(uid: string): { missionGuid: string; missionToken?: string; onCommonMap: boolean } | null {
+    const mission = activeMission.value;
+    const poly = missionPolygons.value.find((p) => p.uid === uid);
+    if (!mission || !poly) return null;
+    if (poly.onCommonMap) {
+        return { missionGuid: mission.guid, missionToken: missionAuthToken(mission) || undefined, onCommonMap: true };
+    }
+    const planning = schemaMission(mission);
+    return { missionGuid: planning.guid, missionToken: planning.missionToken || undefined, onCommonMap: false };
+}
+
+const renumberUid = ref('');
+const renumberValue = ref('');
+
+/** Give a segment another number, swapping with the segment that has it (#69). */
+async function onRenumber(): Promise<void> {
+    const uid = renumberUid.value;
+    if (!uid) return;
+    status.value = '';
+    statusError.value = false;
+    const plan = planRenumber(segments.value, uid, String(renumberValue.value));
+    if ('error' in plan) {
+        statusError.value = true;
+        status.value = plan.error;
+        return;
+    }
+    if (!Object.keys(plan.renames).length || await applyRenames(plan.renames)) renumberUid.value = '';
+}
+
+const rowNumbers = computed(() => Object.values(rowSegments.value).map((r) => r.callsign));
+const numberingWarning = computed(() => numberingProblem(
+    segmentRows.value.map((r) => r.callsign),
+    rowNumbers.value,
+));
+
+/** Close the gaps: the segments become 01, 02, 03... in their present order. */
+async function onPutInOrder(): Promise<void> {
+    status.value = '';
+    statusError.value = false;
+    await applyRenames(planSequence(segments.value, rowNumbers.value));
+}
+
+/** Confirm, then rename the polygons and save the segments. False when cancelled or failed. */
+async function applyRenames(renames: Record<string, string>): Promise<boolean> {
+    const mission = activeMission.value;
+    const changes = Object.entries(renames);
+    if (!mission || !changes.length) return false;
+    const summary = changes.map(([id, name]) => `${segments.value[id].callsign} becomes ${name}`).join(', ');
+    if (!window.confirm(`Segment ${summary}. Assignments, IAPs and log entries already saved keep the old number. Continue?`)) return false;
+    saving.value = true;
+    try {
+        const next: SegmentMap = { ...segments.value };
+        // The polygons first: a record never points at a number its polygon does not have.
+        for (const [id, name] of changes) {
+            const home = polygonHome(id);
+            if (home) await renameMissionFeature({ ...home, uid: id, callsign: name });
+            next[id] = { ...next[id], callsign: name };
+        }
+        contentHash.value = await saveSegmentsToMission(mission, next, contentHash.value);
+        segments.value = next;
+        await loadFeatures();
+        status.value = `Renumbered: segment ${summary}.`;
+        return true;
+    } catch (err) {
+        statusError.value = true;
+        status.value = err instanceof Error ? err.message : String(err);
+        return false;
     } finally {
         saving.value = false;
     }

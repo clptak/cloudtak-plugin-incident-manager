@@ -1,5 +1,14 @@
 <template>
     <div>
+        <div
+            v-if='!loading && numberingWarning'
+            class='alert alert-warning mb-2'
+            role='alert'
+        >
+            Segment numbers are out of order. {{ numberingWarning }}
+            Fix this in Segmentation (Put in order) before running the consensus.
+        </div>
+
         <ConsensusTable
             v-if='view === "table" && consensus'
             :respondents='consensus.respondents'
@@ -217,7 +226,9 @@ import {
     type InitialConsensusState,
 } from '../../../../lib/consensus.ts';
 import { flyToFeature } from '../../../../lib/flyToFeature.ts';
-import { declareSegments, isUndrawn, nextSegmentNames, UNDRAWN_EXPLAINER } from '../../../../lib/declaredSegments.ts';
+import { declareSegments, isUndrawn, UNDRAWN_EXPLAINER } from '../../../../lib/declaredSegments.ts';
+import { freeSegmentNames, numberingProblem } from '../../../../lib/segmentCandidates.ts';
+import { loadRowSegmentsFromMission } from '../../../../lib/rowSegmentsPersistence.ts';
 import { saveSegmentsToMission, type SegmentMap } from '../../../../lib/segmentsPersistence.ts';
 import { downloadWc3Zip } from '../../../../lib/wc3Export.ts';
 
@@ -240,6 +251,9 @@ const consensus = ref<InitialConsensusState | null>(null);
 const incidentName = ref('');
 const segments = ref<SegmentRef[]>([]);
 const segmentMap = ref<SegmentMap>({});
+/** R.O.W. segments hold numbers too, so those are not gaps. */
+const rowNumbers = ref<string[]>([]);
+const numberingWarning = computed(() => numberingProblem(segments.value.map((s) => s.callsign), rowNumbers.value));
 const undrawnCount = computed(() => segments.value.filter((s) => s.undrawn).length);
 const contentHash = ref<string | undefined>();
 
@@ -326,6 +340,12 @@ async function loadAll(): Promise<void> {
         incidentName.value = loaded.incidentName;
         contentHash.value = loaded.contentHash;
         setSegments(loaded.segments);
+        try {
+            const row = await loadRowSegmentsFromMission(activeMission.value);
+            rowNumbers.value = Object.values(row.segments).map((r) => r.callsign);
+        } catch {
+            rowNumbers.value = [];
+        }
 
         if (loaded.consensus) {
             for (const resp of loaded.consensus.respondents) {
@@ -378,7 +398,7 @@ async function persist(next: InitialConsensusState, incidentNameOverride?: strin
 /** Declare the segments the setup asked for (#29) before the consensus uses them. */
 async function declareFromSetup(count: number): Promise<void> {
     if (count <= 0 || !activeMission.value) return;
-    const names = nextSegmentNames(Object.values(segmentMap.value).map((s) => s.callsign), count);
+    const names = freeSegmentNames([...Object.values(segmentMap.value).map((s) => s.callsign), ...rowNumbers.value], count);
     const { segments: next } = declareSegments(segmentMap.value, names);
     saving.value = true;
     try {
