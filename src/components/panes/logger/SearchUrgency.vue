@@ -149,22 +149,6 @@
                     {{ posting ? 'Adding…' : 'Add to MGMT DataSync Log' }}
                 </button>
                 <button
-                    type='button'
-                    class='btn btn-outline-primary btn-sm'
-                    :disabled='exporting || !valid || loading'
-                    @click='downloadPdf'
-                >
-                    {{ exporting ? 'Generating PDF…' : 'Download PDF' }}
-                </button>
-                <button
-                    type='button'
-                    class='btn btn-outline-primary btn-sm'
-                    :disabled='uploading || !valid || !activeMission || loading'
-                    @click='onAddPdfToDataSync'
-                >
-                    {{ uploading ? 'Uploading…' : 'Add PDF to MGMT DataSync' }}
-                </button>
-                <button
                     class='btn btn-outline-secondary btn-sm'
                     :disabled='saving || posting || loading'
                     @click='reset'
@@ -308,7 +292,7 @@
                         <button
                             type='button'
                             class='btn btn-outline-primary btn-sm'
-                            :disabled='exporting || !valid'
+                            :disabled='exporting || !valid || loading'
                             @click='downloadPdf'
                         >
                             {{ exporting ? 'Generating PDF…' : 'Download Urgency Rating Chart PDF' }}
@@ -316,7 +300,7 @@
                         <button
                             type='button'
                             class='btn btn-outline-primary btn-sm'
-                            :disabled='uploading || !valid || !activeMission'
+                            :disabled='uploading || !valid || !activeMission || loading'
                             @click='onAddPdfToDataSync'
                         >
                             {{ uploading ? 'Uploading…' : 'Add Urgency-Rating-Chart.pdf to MGMT DataSync' }}
@@ -340,6 +324,7 @@ import { useIncident } from '../../../composables/useIncident.ts';
 import { loadIcs201FromMission } from '../../../lib/ics201.ts';
 import { nowBriefingDate, nowBriefingTime } from '../../../lib/irBriefing.ts';
 import { downloadPdfBytes, uploadMissionFile } from '../../../lib/missionUpload.ts';
+import { followSignature, typedSignature } from '../../../lib/signature.ts';
 import {
     buildUrgencyRating,
     defaultUrgencyFactors,
@@ -393,6 +378,9 @@ const incidentNumberReadonly = ref(false);
 const exporting = ref(false);
 const uploading = ref(false);
 const pdfExpanded = ref(true);
+watch(() => pdfHeader.preparedByName, (name, old) => {
+    pdfHeader.signature = followSignature(pdfHeader.signature, old, name);
+});
 
 const factors = reactive<Factor[]>([
     {
@@ -554,7 +542,7 @@ async function prefillPdfHeader(): Promise<void> {
         pdfHeader.time = form.time.trim() || time;
         pdfHeader.preparedByName = form.preparedByName.trim();
         pdfHeader.positionTitle = form.positionTitle.trim();
-        pdfHeader.signature = form.signature.trim();
+        pdfHeader.signature = typedSignature(form.signature.trim() || pdfHeader.preparedByName);
         pdfHeader.preparedDateTime = form.preparedDateTime.trim() || `${pdfHeader.date} ${pdfHeader.time}`;
         incidentNameReadonly.value = Boolean(pdfHeader.incidentName.trim());
         incidentNumberReadonly.value = Boolean(pdfHeader.incidentNumber.trim());

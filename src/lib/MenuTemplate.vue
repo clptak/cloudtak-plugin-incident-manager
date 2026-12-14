@@ -212,7 +212,7 @@ const props = defineProps({
 });
 
 function routerBack() {
-    if (!router.options.history.state.back || String(router.options.history.state.back).startsWith('/login')) {
+    if (!window.history.state?.back || String(window.history.state?.back).startsWith('/login')) {
         router.push("/")
     } else {
         router.back();
@@ -223,8 +223,8 @@ const backType = computed(() => {
     if (!props.back) return "none";
 
     if (
-        !router.options.history.state.back
-        || router.options.history.state.back === '/'
+        !window.history.state?.back
+        || window.history.state?.back === '/'
     ) {
         return 'close'
     } else {
