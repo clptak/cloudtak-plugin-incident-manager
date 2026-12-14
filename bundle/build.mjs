@@ -135,7 +135,7 @@ document.head.appendChild(style);
 
 const index = `${style}${readFileSync(path.join(out, 'index.js'), 'utf8')}\nexport default __plugin.default;\n`;
 
-const name = 'Incident Manager (experimental)';
+const name = 'Incident Manager';
 const manifest = {
     name,
     version,
@@ -143,7 +143,7 @@ const manifest = {
     author: pkg.author?.name || pkg.author || undefined,
     license: pkg.license,
     homepage: 'https://github.com/clptak/cloudtak-plugin-incident-manager',
-    cloudtak: '>=14.7.0',
+    cloudtak: '~14.17.0', // relies on internals: retest before widening
     sha256: createHash('sha256').update(index).digest('hex'),
     api_version: 1
 };
