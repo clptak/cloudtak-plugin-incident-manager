@@ -298,6 +298,11 @@ export function deploymentFromConfig(config: DeploymentConfig, files: Record<str
 
 let resolvedCache: ResolvedDeployment | undefined;
 
+/** Agency defaults read from the server (#60) replace the compiled-in ones. */
+export function useServerDeployment(resolved: ResolvedDeployment): void {
+    resolvedCache = resolved;
+}
+
 export function resolveDeployment(): ResolvedDeployment {
     if (!resolvedCache) {
         const bundle = loadDeploymentBundle();

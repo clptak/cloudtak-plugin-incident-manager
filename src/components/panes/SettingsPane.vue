@@ -11,6 +11,48 @@
             Edit a field only to override the deployment value.
         </p>
 
+        <!-- ══ Agency defaults kept on the server (#60); bundle only ══ -->
+        <TablerBorder
+            v-if='agencyAvailable'
+            class='cloudtak-accent text-white mb-3'
+            :fill-height='false'
+            :shadow='false'
+            gap='sm'
+        >
+            <template #label>
+                <p class='text-uppercase text-white-50 small mb-0'>
+                    Agency Defaults (server)
+                </p>
+            </template>
+            <p class='small mb-2'>
+                Starting values for everyone who signs in to this CloudTAK. Anyone can read
+                them, so never put a password or token here. Only a System Administrator can save.
+                People's own saved settings still win.
+            </p>
+            <textarea
+                v-model='agencyText'
+                class='form-control font-monospace small mb-2'
+                rows='10'
+                spellcheck='false'
+                aria-label='Agency defaults as JSON'
+            />
+            <div class='d-flex align-items-center gap-2'>
+                <button
+                    type='button'
+                    class='btn btn-sm btn-primary'
+                    :disabled='agencyBusy'
+                    @click='onSaveAgency'
+                >
+                    Save for everyone
+                </button>
+                <span
+                    v-if='agencyMessage'
+                    class='small'
+                    :class='agencyFailed ? "text-danger" : "text-success"'
+                >{{ agencyMessage }}</span>
+            </div>
+        </TablerBorder>
+
         <!-- ══ Shared settings DataSync (#53) ══ -->
         <TablerBorder
             class='cloudtak-accent text-white mb-3'
@@ -1485,6 +1527,12 @@ import NumberedTextList from '../NumberedTextList.vue';
 import GroupSelect from '../../host/group-select.ts';
 import { availableDefaults, type ChannelLike } from '../../lib/channelDefaults.ts';
 import { loadUserChannels as fetchUserChannels } from '../../lib/userChannels.ts';
+import {
+    agencySettingsAvailable,
+    readAgencyDefaults,
+    saveAgencyDefaults,
+} from '../../lib/agencySettings.ts';
+import { agencyDefaultsFromText, agencyDefaultsToText } from '../../lib/apiSettings.ts';
 import { canEditLibrary, createTemplateLibrary, findTemplateLibrary, listLibraryChecklists } from '../../lib/templateLibraryStore.ts';
 import { libraryDataSyncName, type LibraryDataSync, type LibraryTemplateFile } from '../../lib/templateLibrary.ts';
 import { loadOwnerToken } from '../../lib/pluginSettings.ts';
@@ -1543,6 +1591,40 @@ import {
 } from '../../lib/fileTarget.ts';
 
 const deploymentConfigured = hasDeploymentDefaults();
+
+// ── Agency defaults on the server (#60) ──
+const agencyAvailable = agencySettingsAvailable();
+const agencyText = ref('');
+const agencyBusy = ref(false);
+const agencyMessage = ref('');
+const agencyFailed = ref(false);
+
+if (agencyAvailable) {
+    void readAgencyDefaults()
+        .then((saved) => { agencyText.value = agencyDefaultsToText(saved); })
+        .catch(() => { agencyText.value = agencyDefaultsToText(undefined); });
+}
+
+async function onSaveAgency(): Promise<void> {
+    agencyMessage.value = '';
+    const parsed = agencyDefaultsFromText(agencyText.value);
+    if ('error' in parsed) {
+        agencyFailed.value = true;
+        agencyMessage.value = parsed.error;
+        return;
+    }
+    agencyBusy.value = true;
+    try {
+        await saveAgencyDefaults(parsed.value);
+        agencyFailed.value = false;
+        agencyMessage.value = 'Saved. People see it after they reload CloudTAK.';
+    } catch (err) {
+        agencyFailed.value = true;
+        agencyMessage.value = err instanceof Error ? err.message : 'Could not save.';
+    } finally {
+        agencyBusy.value = false;
+    }
+}
 
 type SettingsCard = 'folder' | 'incident-types' | 'cad-events' | 'default-channels' | 'your-agency' | 'aiding-agencies' | 'personnel' | 'search-op-template' | 'subject-profiles' | 'lpb' | 'wisar';
 const expandedCard = ref<SettingsCard | null>('folder');

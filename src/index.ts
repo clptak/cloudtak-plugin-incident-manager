@@ -10,6 +10,7 @@ import {
     openDesktopPane,
 } from './lib/floatMinimize.ts';
 import { bindPopout, closePopout } from './lib/popout.ts';
+import { loadAgencySettings } from './lib/agencySettings.ts';
 
 const IncidentManagerFloatShell = defineAsyncComponent(
     () => import('./components/IncidentManagerFloatShell.vue')
@@ -31,6 +32,7 @@ export default class IncidentManagerPlugin implements PluginInstance {
         const api = this.api;
 
         bindPopout(api);
+        await loadAgencySettings(api);
 
         bindFloatMinimize({
             api,
