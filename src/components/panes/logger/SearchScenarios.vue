@@ -202,22 +202,6 @@
                     {{ posting ? 'Adding…' : 'Add to MGMT DataSync Log' }}
                 </button>
                 <button
-                    type='button'
-                    class='btn btn-outline-primary btn-sm'
-                    :disabled='exporting || !saveCount || loading'
-                    @click='downloadPdf'
-                >
-                    {{ exporting ? 'Generating PDF…' : 'Download PDF' }}
-                </button>
-                <button
-                    type='button'
-                    class='btn btn-outline-primary btn-sm'
-                    :disabled='uploading || !saveCount || !activeMission || loading'
-                    @click='onAddPdfToDataSync'
-                >
-                    {{ uploading ? 'Uploading…' : 'Add PDF to MGMT DataSync' }}
-                </button>
-                <button
                     class='btn btn-outline-secondary btn-sm'
                     :disabled='saving || posting || loading'
                     @click='reset'
@@ -362,7 +346,7 @@
                         <button
                             type='button'
                             class='btn btn-outline-primary btn-sm'
-                            :disabled='exporting || !saveCount'
+                            :disabled='exporting || !saveCount || loading'
                             @click='downloadPdf'
                         >
                             {{ exporting ? 'Generating PDF…' : 'Download Scenarios Record Sheet PDF' }}
@@ -370,7 +354,7 @@
                         <button
                             type='button'
                             class='btn btn-outline-primary btn-sm'
-                            :disabled='uploading || !saveCount || !activeMission'
+                            :disabled='uploading || !saveCount || !activeMission || loading'
                             @click='onAddPdfToDataSync'
                         >
                             {{ uploading ? 'Uploading…' : 'Add Scenarios-Record-Sheet.pdf to MGMT DataSync' }}
@@ -406,6 +390,7 @@ import { loadIcs201FromMission } from '../../../lib/ics201.ts';
 import { nowBriefingDate, nowBriefingTime } from '../../../lib/irBriefing.ts';
 import { localDateTimeLabel } from '../../../lib/localTime.ts';
 import { downloadPdfBytes, uploadMissionFile } from '../../../lib/missionUpload.ts';
+import { followSignature, typedSignature } from '../../../lib/signature.ts';
 import {
     buildSearchScenario,
     duplicateRanks,
@@ -491,6 +476,9 @@ const pdfHeader = reactive<ScenariosRecordSheetHeader>(blankPdfHeader());
 const incidentNameReadonly = ref(false);
 const incidentNumberReadonly = ref(false);
 const pdfExpanded = ref(true);
+watch(() => pdfHeader.preparedByName, (name, old) => {
+    pdfHeader.signature = followSignature(pdfHeader.signature, old, name);
+});
 
 const sentKeys = computed(() => new Set(sentScenarios.value.map((s) => s.key)));
 // A letter is "used up" for new-scenario slots if it is sent OR currently being edited.
@@ -789,7 +777,7 @@ async function prefillPdfHeader(): Promise<void> {
         pdfHeader.time = form.time.trim() || time;
         pdfHeader.preparedByName = form.preparedByName.trim();
         pdfHeader.positionTitle = form.positionTitle.trim();
-        pdfHeader.signature = form.signature.trim();
+        pdfHeader.signature = typedSignature(form.signature.trim() || pdfHeader.preparedByName);
         pdfHeader.preparedDateTime = form.preparedDateTime.trim() || `${pdfHeader.date} ${pdfHeader.time}`;
         incidentNameReadonly.value = Boolean(pdfHeader.incidentName.trim());
         incidentNumberReadonly.value = Boolean(pdfHeader.incidentNumber.trim());
