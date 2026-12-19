@@ -12,6 +12,7 @@ import { formatDatetimeForPdf } from './ics234Datetime.ts';
 import { toPdfWinAnsiText } from './pdfWinAnsiText.ts';
 import { localDateString } from './localTime.ts';
 import { loadTemplateBytes as readTemplate } from './templateLoader.ts';
+import { EditableFields } from './pdfFormFields.ts';
 
 export interface Ics234Header {
     incidentName: string;
@@ -25,6 +26,8 @@ export interface Ics234Header {
 }
 
 export const ICS234_MISSION_FILENAME = 'ICS-234.pdf';
+/** PDF form field name for the header's Incident Name box. */
+export const ICS234_INCIDENT_NAME_FIELD = 'Incident Name';
 
 const TEMPLATE_FORM_PAGE_INDEX = 1;
 const PAGE_W = 612;
@@ -265,7 +268,6 @@ function drawFormContent(
     pageNum: number,
     pageCount: number,
 ): void {
-    drawSingleLine(page, font, header.incidentName, LAYOUT.header.incidentName);
     drawSingleLine(page, font, header.incidentLocation, LAYOUT.header.incidentLocation);
     drawSingleLine(page, font, formatDatetimeForPdf(header.operationalPeriodFrom), LAYOUT.header.periodFrom);
     drawSingleLine(page, font, formatDatetimeForPdf(header.operationalPeriodTo), LAYOUT.header.periodTo);
@@ -297,6 +299,7 @@ async function buildFormPage(
     templateDoc: PDFDocument,
     outDoc: PDFDocument,
     font: PDFFont,
+    fields: EditableFields,
     header: Ics234Header,
     rows: ObjectiveRow[],
     visibleCount: number,
@@ -310,6 +313,14 @@ async function buildFormPage(
     whiteOut(page);
     drawGridLines(page);
     drawFormContent(page, font, header, rows, visibleCount, pageNum, pageCount);
+    // Incident Name is a fillable field, so a blank one can be typed in (#78).
+    const box = LAYOUT.header.incidentName;
+    fields.add(ICS234_INCIDENT_NAME_FIELD, page, {
+        x: box.x + CELL_PAD,
+        y: box.y + 5,
+        w: box.w - CELL_PAD * 2,
+        h: 13,
+    }, header.incidentName, { size: FONT_SIZE, link: true });
 }
 
 /** Fill the ICS 234-CG form page (template page 2 only) with 9pt text. */
@@ -325,7 +336,9 @@ export async function buildIcs234Pdf(
 
     // Single form page for up to MAX_OBJECTIVES rows; extend here if paginating later.
     const pageCount = 1;
-    await buildFormPage(templateDoc, outDoc, font, header, rows, visibleCount, 1, pageCount);
+    const fields = new EditableFields(outDoc, font);
+    await buildFormPage(templateDoc, outDoc, font, fields, header, rows, visibleCount, 1, pageCount);
+    fields.finish();
 
     return outDoc.save();
 }

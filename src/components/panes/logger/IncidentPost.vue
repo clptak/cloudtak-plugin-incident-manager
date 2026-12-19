@@ -323,7 +323,9 @@ import DataSyncDestination from '../../DataSyncDestination.vue';
 import { ref, computed, reactive, onMounted, watch } from 'vue';
 import { IconChevronDown } from '@tabler/icons-vue';
 import { TablerBorder, TablerInput, TablerEnum, TablerInlineAlert } from '@tak-ps/vue-tabler';
-import { loadSchemaSubscription, schemaMission } from '../../../lib/incidentSubscription.ts';
+import { listAllIncidentLogs, loadSchemaSubscription, schemaMission } from '../../../lib/incidentSubscription.ts';
+import { loadMissionSchema, resolveIncidentInfoForm } from '../../../lib/missionSchema.ts';
+import { ics234IncidentName } from '../../../lib/incidentInfo.ts';
 import { timelineLog } from '../../../lib/eventTimeline.ts';
 import { saveIncidentPostToMission } from '../../../lib/incidentPostPersistence.ts';
 import { useIncident } from '../../../composables/useIncident.ts';
@@ -413,7 +415,13 @@ async function refreshPdfHeader(): Promise<void> {
         return;
     }
 
-    pdfHeader.incidentName = mission.name;
+    try {
+        const { schema } = await loadMissionSchema(await loadSchemaSubscription(mission));
+        const logs = await listAllIncidentLogs(mission);
+        pdfHeader.incidentName = ics234IncidentName(resolveIncidentInfoForm(schema, logs));
+    } catch {
+        pdfHeader.incidentName = '';
+    }
     try {
         pdfHeader.incidentLocation = await resolveMissionIppLocation(mission.guid, mission.token);
     } catch {
