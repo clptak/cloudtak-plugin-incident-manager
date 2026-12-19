@@ -1,5 +1,5 @@
 /**
- * Hand-offs from the Resources & Assignments board to Operational Periods.
+ * Hand-offs between the Resources & Assignments board and Operational Periods.
  * The board leaves a request here and opens Operational Periods, which picks
  * it up once it has loaded and clears it:
  * - "Assign in Operational Periods": fill the team into a new assignment row.
@@ -22,3 +22,9 @@ export interface PendingOpDebrief {
 }
 
 export const pendingOpDebrief = ref<PendingOpDebrief | null>(null);
+
+/**
+ * The other direction (#71): the OP that Resources & Assignments should open on,
+ * set by "Add a resource" in Operational Periods.
+ */
+export const pendingResourcesOp = ref<number | null>(null);

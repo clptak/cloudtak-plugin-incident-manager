@@ -28,6 +28,20 @@ export function prefillIcs204a(
     return out;
 }
 
+/**
+ * Task # and task name from the OP, segment and team (#75): "2-03-04" and
+ * "SEG 03 OP2 TEAM 04". The team's number goes in the Task #, or its whole
+ * name when it has none.
+ */
+export function suggestTask(opNumber: number, segmentLabel: string, team: string): { taskNumber: string; taskName: string } {
+    const name = team.trim();
+    const digits = name.match(/\d+$/)?.[0];
+    return {
+        taskNumber: [String(opNumber), segmentLabel, digits ? digits.padStart(2, '0') : name].filter(Boolean).join('-'),
+        taskName: [`SEG ${segmentLabel}`, `OP${opNumber}`, name].filter(Boolean).join(' '),
+    };
+}
+
 function pad(n: number): string {
     return String(n).padStart(2, '0');
 }

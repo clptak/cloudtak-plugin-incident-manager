@@ -434,13 +434,11 @@ import { splitRegisteredSegment } from '../../../lib/segmentSplit.ts';
 import { ringCentroid, ringFromGeometry } from '../../../lib/polygonRing.ts';
 import {
     freeSegmentNames,
-    isSegmentCandidate,
     isSegmentNumber,
     numberingProblem,
     numbersForPolygons,
     planRenumber,
     planSequence,
-    uidsInIncidentManagerFolders,
 } from '../../../lib/segmentCandidates.ts';
 import { loadRowSegmentsFromMission } from '../../../lib/rowSegmentsPersistence.ts';
 import {
@@ -452,6 +450,9 @@ import {
     UNDRAWN_EXPLAINER,
 } from '../../../lib/declaredSegments.ts';
 import { loadSubscription } from '../../../lib/offline.ts';
+import { scanPolygons } from '../../../lib/polygonScan.ts';
+import type { PolygonSource } from '../../../lib/polygonSources.ts';
+import { createRegistryStore } from '../../../lib/registryPersistence.ts';
 
 const SEGMENTS_FOLDER = 'Segments';
 
@@ -459,7 +460,9 @@ interface MissionFeatureRef {
     uid: string;
     callsign: string;
     areaSqMi?: number;
+    /** Not yet on MGMT: registering copies it there from `source`. */
     onCommonMap?: boolean;
+    source?: PolygonSource;
     geometry?: Feature['geometry'];
     /** The polygon's own look, kept when it is renamed in place. */
     style?: RingStyle;
@@ -602,53 +605,22 @@ async function loadFeatures(): Promise<void> {
     }
     loadingFeatures.value = true;
     try {
-        // Candidates come from BOTH maps: hand-drawn polygons land on the common
-        // map (CloudTAK draws onto the map's active mission); registered segments
-        // live on the MGMT sync. Registration MOVES common-map polygons to MGMT.
-        const collect = (feats: Feature[], onCommonMap: boolean, own: Set<string>) => feats
-            .filter((f: Feature) => {
-                const t = (f.geometry as { type?: string })?.type;
-                if (t !== 'Polygon' && t !== 'MultiPolygon') return false;
-                // Any drawn polygon can become a segment, named or not (#69); one with
-                // another name takes the next free number when it is added or linked.
-                const props = (f.properties ?? {}) as { callsign?: string };
-                return isSegmentCandidate(props.callsign, own.has(String(f.id)));
-            })
-            .map((f: Feature) => {
-                const props = (f.properties ?? {}) as Record<string, unknown>;
-                return {
-                    uid: String(f.id),
-                    callsign: typeof props.callsign === 'string' ? props.callsign.trim() : '',
-                    areaSqMi: areaSqMi(f.geometry),
-                    onCommonMap,
-                    geometry: f.geometry,
-                    style: ringStyleFrom(props),
-                };
-            });
-
-        // Polygons Incident Manager made (search areas, LPB rings...) are filed in its own
-        // folders; leave them out of the list (#69). No folder list means no filtering.
-        const ownIn = async (sub: { layer: { list: () => Promise<{ name?: string; uids?: readonly { data: string }[] }[]> } }): Promise<Set<string>> => {
-            try {
-                return uidsInIncidentManagerFolders(await sub.layer.list());
-            } catch {
-                return new Set();
-            }
-        };
-
-        const commonSub = await loadSub();
-        const commonFeats = collect(await commonSub.feature.list({ refresh: true }), true, await ownIn(commonSub));
-
-        let mgmtFeats: typeof commonFeats = [];
-        if (activeMission.value.mgmt) {
-            try {
-                const mgmtSub = await loadSchemaSubscription(activeMission.value);
-                mgmtFeats = collect(await mgmtSub.feature.list({ refresh: true }), false, await ownIn(mgmtSub));
-            } catch { /* mgmt features unavailable — common list still usable */ }
-        }
-
-        const seen = new Set(mgmtFeats.map((f) => f.uid));
-        missionPolygons.value = [...mgmtFeats, ...commonFeats.filter((f) => !seen.has(f.uid))];
+        // Hand-drawn polygons land on whatever DataSync is active, so all of the
+        // incident's are searched (#73). Registration MOVES them to MGMT.
+        const mission = activeMission.value;
+        const ops = mission.mgmt ? await createRegistryStore(mission).load().catch(() => []) : [];
+        missionPolygons.value = (await scanPolygons(mission, ops)).map(({ feature, source }) => {
+            const props = (feature.properties ?? {}) as Record<string, unknown>;
+            return {
+                uid: String(feature.id),
+                callsign: typeof props.callsign === 'string' ? props.callsign.trim() : '',
+                areaSqMi: areaSqMi(feature.geometry),
+                onCommonMap: !source.onMgmt,
+                source,
+                geometry: feature.geometry,
+                style: ringStyleFrom(props),
+            };
+        });
     } catch {
         missionPolygons.value = [];
     } finally {
@@ -736,13 +708,7 @@ async function onAddSegments(): Promise<void> {
                         ring,
                         center: ringCentroid(ring),
                     });
-                    try {
-                        await deletePolygonFromMission({
-                            missionGuid: mission.guid,
-                            uid,
-                            missiontoken: missionAuthToken(mission) || undefined,
-                        });
-                    } catch { /* copy exists in MGMT; stale common copy is cosmetic */ }
+                    await removeOriginal(poly);
                     moved++;
                     if (newNames[uid]) renamed++;
                 }
@@ -833,12 +799,23 @@ async function linkOne(declUid: string, polyUid: string, next: SegmentMap): Prom
         ring,
         center: ringCentroid(ring),
     });
-    try {
-        await deletePolygonFromMission(poly.onCommonMap
-            ? { missionGuid: mission.guid, uid: poly.uid, missiontoken: missionAuthToken(mission) || undefined }
-            : { missionGuid: planning.guid, uid: poly.uid, missiontoken: planning.missionToken || undefined });
-    } catch { /* the linked copy exists; a stale original is cosmetic */ }
+    if (poly.onCommonMap) {
+        await removeOriginal(poly);
+    } else {
+        try {
+            await deletePolygonFromMission({ missionGuid: planning.guid, uid: poly.uid, missiontoken: planning.missionToken || undefined });
+        } catch { /* the linked copy exists; a stale original is cosmetic */ }
+    }
     next[declUid] = markDrawn(rec);
+}
+
+/** Drop the drawing once it is copied to MGMT, unless it is not this incident's. */
+async function removeOriginal(poly: MissionFeatureRef): Promise<void> {
+    const source = poly.source;
+    if (!source || source.keepOriginal) return;
+    try {
+        await deletePolygonFromMission({ missionGuid: source.guid, uid: poly.uid, missiontoken: source.token });
+    } catch { /* the copy exists on MGMT; a stale original is cosmetic */ }
 }
 
 async function linkPolygons(pairs: [string, string][]): Promise<void> {
@@ -938,13 +915,7 @@ async function onSplitSegment(): Promise<void> {
                         ring,
                         center: ringCentroid(ring),
                     });
-                    try {
-                        await deletePolygonFromMission({
-                            missionGuid: mission.guid,
-                            uid: poly.uid,
-                            missiontoken: missionAuthToken(mission) || undefined,
-                        });
-                    } catch { /* cosmetic */ }
+                    await removeOriginal(poly);
                 }
             }
             children.push({ uid: finalUid, callsign: poly.callsign, fraction: fractions[i] });
@@ -978,8 +949,8 @@ function polygonHome(uid: string): { missionGuid: string; missionToken?: string;
     const mission = activeMission.value;
     const poly = missionPolygons.value.find((p) => p.uid === uid);
     if (!mission || !poly) return null;
-    if (poly.onCommonMap) {
-        return { missionGuid: mission.guid, missionToken: missionAuthToken(mission) || undefined, onCommonMap: true };
+    if (poly.onCommonMap && poly.source) {
+        return { missionGuid: poly.source.guid, missionToken: poly.source.token, onCommonMap: true };
     }
     const planning = schemaMission(mission);
     return { missionGuid: planning.guid, missionToken: planning.missionToken || undefined, onCommonMap: false };
