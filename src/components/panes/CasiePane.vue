@@ -834,13 +834,13 @@ import {
 } from '../../domain/history.ts';
 import { flyToFeature } from '../../lib/flyToFeature.ts';
 import { schemaMission } from '../../lib/incidentSubscription.ts';
+import { scanPolygons } from '../../lib/polygonScan.ts';
 import { deletePolygonFromMission, pushPolygonToMission } from '../../lib/missionFeatures.ts';
 import { defaultPoaShares, poaSharesMatchSource } from '../../lib/poaShares.ts';
 import { loadRollupInputs, saveScenarios, type RollupInputs } from '../../lib/rollupPersistence.ts';
 import { expandSearchArea, splitSegmentFromPoa } from '../../lib/segmentSplit.ts';
 import { downloadWc3PeriodZip } from '../../lib/wc3Export.ts';
 import { computeRollup } from '../../domain/rollup.ts';
-import { loadSubscription } from '../../lib/offline.ts';
 
 const { activeMission, casieExpandRequested } = useIncident();
 
@@ -1094,6 +1094,7 @@ interface ExpandPoly {
     sourceGuid: string;
     sourceToken?: string;
     onMgmt: boolean;
+    keepOriginal: boolean;
     geometry: unknown;
 }
 
@@ -1257,51 +1258,26 @@ function cancelSplit(): void {
     splitBuiltParentUid.value = '';
 }
 
-/** Unregistered polygons from the common map, MGMT, and open OP syncs. */
+/** Drawn polygons not yet registered as segments, from any of the incident's DataSyncs. */
 async function loadExpandCandidates(): Promise<void> {
     const mission = activeMission.value;
     if (!mission?.mgmt) return;
     loadingExpandPolys.value = true;
     try {
         const registered = new Set(inputs.value.segments.map((s) => s.uid));
-        const sources = [
-            { label: 'common map', guid: mission.guid, token: mission.missionToken, onMgmt: false },
-            { label: 'MGMT', guid: mission.mgmt.guid, token: mission.mgmt.missionToken, onMgmt: true },
-            ...inputs.value.registry
-                .filter((op) => op.status !== 'closed')
-                .map((op) => ({ label: op.name, guid: op.guid, token: op.ownerToken, onMgmt: false })),
-        ];
-        const found: ExpandPoly[] = [];
-        const seen = new Set<string>();
-        for (const source of sources) {
-            try {
-                const sub = await loadSubscription(source.guid, {
-                    missiontoken: source.token || undefined,
-                    reload: false,
-                });
-                const feats = await sub.feature.list({ refresh: true }) as unknown as {
-                    id?: string | number;
-                    properties?: { callsign?: string };
-                    geometry?: { type?: string };
-                }[];
-                for (const f of feats) {
-                    const uid = String(f.id ?? '');
-                    const type = f.geometry?.type;
-                    if (!uid || seen.has(uid) || registered.has(uid)) continue;
-                    if (type !== 'Polygon' && type !== 'MultiPolygon') continue;
-                    seen.add(uid);
-                    found.push({
-                        uid,
-                        callsign: f.properties?.callsign || uid,
-                        source: source.label,
-                        sourceGuid: source.guid,
-                        sourceToken: source.token,
-                        onMgmt: source.onMgmt,
-                        geometry: f.geometry,
-                    });
-                }
-            } catch { /* unreachable source — skip */ }
-        }
+        // Every DataSync the planner may have drawn on, closed OPs too (#73).
+        const found: ExpandPoly[] = (await scanPolygons(mission, inputs.value.registry))
+            .filter(({ feature }) => !registered.has(String(feature.id)))
+            .map(({ feature, source }) => ({
+                uid: String(feature.id),
+                callsign: (feature.properties as { callsign?: string } | undefined)?.callsign || String(feature.id),
+                source: source.label,
+                sourceGuid: source.guid,
+                sourceToken: source.token,
+                onMgmt: source.onMgmt,
+                keepOriginal: source.keepOriginal,
+                geometry: feature.geometry,
+            }));
         expandPolys.value = found;
     } finally {
         loadingExpandPolys.value = false;
@@ -1345,6 +1321,7 @@ async function uidForPolygon(
         ring,
         center: [lon / ring.length, lat / ring.length],
     });
+    if (poly.keepOriginal) return uid;
     try {
         await deletePolygonFromMission({
             missionGuid: poly.sourceGuid,
