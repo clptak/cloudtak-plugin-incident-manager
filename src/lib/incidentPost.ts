@@ -134,26 +134,47 @@ export function formatStrategiesForDisplay(strategies: StrategyCell[]): string {
     return formatNumberedList(strategies.map((s) => s.text));
 }
 
-/** One numbered strategy per line for ICS 234 PDF column 5. */
-export function formatStrategiesForPdf(strategies: StrategyCell[]): string {
-    const lines: string[] = [];
-    for (let i = 0; i < strategies.length; i++) {
-        const text = strategies[i].text.trim();
-        if (text) lines.push(`${i + 1}. ${text}`);
-    }
-    return lines.join('\n');
+/** One row of the ICS 234-CG matrix as printed: boxes 4, 5 and 6. */
+export interface Ics234MatrixRow {
+    objective: string;
+    strategy: string;
+    tactics: string;
 }
 
-/** One tactic per line (strategy.tactic prefix) for ICS 234 PDF column 6. */
-export function formatTacticsForPdf(strategies: StrategyCell[]): string {
-    const lines: string[] = [];
-    for (let si = 0; si < strategies.length; si++) {
-        for (let ti = 0; ti < strategies[si].tactics.length; ti++) {
-            const text = strategies[si].tactics[ti].text.trim();
-            if (text) lines.push(`${si + 1}.${ti + 1} ${text}`);
-        }
+/**
+ * ICS 234-CG rows (#80): one per strategy, with that strategy's tactics. An
+ * objective's second and later strategy rows leave the Objective box empty;
+ * an objective with no strategy still gets one row. Numbering matches the
+ * screen (strategy 2 is "2.", its first tactic "2.1").
+ */
+export function ics234MatrixRows(
+    rows: ObjectiveRow[],
+    visibleCount = MAX_OBJECTIVES,
+): Ics234MatrixRow[] {
+    const out: Ics234MatrixRow[] = [];
+    const limit = Math.min(visibleCount, rows.length, MAX_OBJECTIVES);
+    for (let i = 0; i < limit; i++) {
+        const row = rows[i];
+        if (!row || !rowHasContent(row)) continue;
+        const objective = row.objective.trim();
+        let first = true;
+        row.strategies.forEach((strategy, si) => {
+            const text = strategy.text.trim();
+            const tactics = strategy.tactics
+                .map((t, ti) => (t.text.trim() ? `${si + 1}.${ti + 1} ${t.text.trim()}` : ''))
+                .filter(Boolean)
+                .join('\n');
+            if (!text && !tactics) return;
+            out.push({
+                objective: first ? objective : '',
+                strategy: text ? `${si + 1}. ${text}` : '',
+                tactics,
+            });
+            first = false;
+        });
+        if (first) out.push({ objective, strategy: '', tactics: '' });
     }
-    return lines.join('\n');
+    return out;
 }
 
 /** Tactics grouped by parent strategy for the running-list table. */
