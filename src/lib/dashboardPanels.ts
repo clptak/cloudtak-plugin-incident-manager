@@ -177,6 +177,9 @@ export function resourceAssignmentDetailRows(a: ResourceAssignment): IncidentDet
     if (a.timeDemobilized?.trim()) {
         rows.push({ label: 'Time Demobilized', value: formatDashboardDatetime(a.timeDemobilized) });
     }
+    if (a.timeCancelled?.trim()) {
+        rows.push({ label: 'Time Cancelled', value: formatDashboardDatetime(a.timeCancelled) });
+    }
     return rows.filter((row) => row.value.trim());
 }
 
