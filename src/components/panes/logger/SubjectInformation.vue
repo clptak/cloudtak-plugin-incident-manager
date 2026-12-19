@@ -356,7 +356,8 @@
         <div class='mt-3'>
             <button
                 type='button'
-                class='btn btn-primary btn-sm'
+                class='btn btn-sm'
+                :class='dataSyncBtn("mgmt")'
                 :disabled='savingSchema || posting || !filledCount'
                 @click='onSave'
             >
@@ -364,7 +365,8 @@
             </button>
             <button
                 type='button'
-                class='btn btn-outline-secondary btn-sm ms-2'
+                class='btn btn-sm ms-2'
+                :class='dataSyncBtn("field", true)'
                 :disabled='posting || savingSchema || !filledCount'
                 @click='onSend'
             >
@@ -407,6 +409,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import { ref, computed, onMounted, watch } from 'vue';
 import { IconChevronDown, IconDots, IconGenderFemale, IconGenderMale } from '@tabler/icons-vue';
 import ChoiceToggle, { type ChoiceToggleOption } from '../../ChoiceToggle.vue';

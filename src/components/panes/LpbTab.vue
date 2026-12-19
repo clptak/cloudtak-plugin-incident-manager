@@ -166,7 +166,8 @@
                             >
                                 <button
                                     type='button'
-                                    class='btn btn-azure'
+                                    class='btn'
+                                    :class='dataSyncBtn("field")'
                                     title='Plot rings on the incident DataSync field teams see'
                                     @click='openAddToMap(row, "field")'
                                 >
@@ -174,7 +175,8 @@
                                 </button>
                                 <button
                                     type='button'
-                                    class='btn btn-purple'
+                                    class='btn'
+                                    :class='dataSyncBtn("mgmt")'
                                     :title='activeMission?.mgmt ? "Plot rings on the sworn-only planning DataSync" : "This incident has no MGMT DataSync"'
                                     :disabled='!activeMission?.mgmt'
                                     @click='openAddToMap(row, "mgmt")'
@@ -205,8 +207,8 @@
                             {{ modalRow.category }}
                             <span
                                 class='badge'
-                                :class='modalTarget === "mgmt" ? "bg-purple-lt" : "bg-azure-lt"'
-                            >{{ modalTarget === 'mgmt' ? 'MGMT' : 'FIELD' }}</span>
+                                :class='dataSyncBadge(modalTarget)'
+                            >{{ DATASYNC_LABEL[modalTarget] }}</span>
                         </h5>
                         <button
                             type='button'
@@ -263,11 +265,11 @@
                         <button
                             type='button'
                             class='btn'
-                            :class='modalTarget === "mgmt" ? "btn-purple" : "btn-azure"'
+                            :class='dataSyncBtn(modalTarget)'
                             :disabled='!canPlot'
                             @click='onAddToMap(modalTarget)'
                         >
-                            {{ pushing ? 'Adding…' : `Add to ${modalTarget === 'mgmt' ? 'MGMT' : 'FIELD'} DataSync` }}
+                            {{ pushing ? 'Adding…' : `Add to ${DATASYNC_LABEL[modalTarget]} DataSync` }}
                         </button>
                     </div>
                 </div>
@@ -281,6 +283,7 @@
 </template>
 
 <script setup lang='ts'>
+import { DATASYNC_LABEL, dataSyncBadge, dataSyncBtn } from '../../lib/dataSyncStyle.ts';
 import { computed, ref, watch } from 'vue';
 import { TablerBorder, TablerInlineAlert, TablerInput } from '@tak-ps/vue-tabler';
 import { useIncident } from '../../composables/useIncident.ts';
