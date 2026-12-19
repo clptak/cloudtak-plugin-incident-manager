@@ -381,11 +381,22 @@
                     · {{ actionCapacity }} action rows ({{ MAX_ACTION_ROWS }} per page)
                 </span>
             </div>
+            <button
+                type='button'
+                class='btn btn-outline-light btn-sm mt-1'
+                :disabled='loading || updatingActions'
+                title='Rebuild §8 from 201-tagged logs, planned / current logs and Obj | Strategy | Tactics'
+                @click='onUpdateActions'
+            >
+                {{ updatingActions ? 'Updating…' : 'Update actions' }}
+            </button>
             <div class='form-text mt-1'>
-                Prefills from mission logs tagged <code>201</code> or <code>#201</code>
+                Filled only while §8 is empty; saved rows are kept. Use Update actions to
+                rebuild them. Prefills from mission logs tagged <code>201</code> or <code>#201</code>
                 (time = log date/timestamp, actions = remarks with line breaks collapsed), then
-                <code>planned</code> / <code>current</code>, then Obj | Strategy | Tactics as separate
-                Objective / strategy (<code>1.</code>) / tactic (<code>1.1</code>) rows.
+                <code>planned</code> / <code>current</code>, then Obj | Strategy | Tactics as one row
+                per tactic, led by its strategy (<code>1. Strategy - 1.1 Tactic</code>); objectives
+                are listed in §7, not here.
                 Overflow spills onto §8 continuation pages (header + Time/Actions, no §7).
             </div>
         </TablerBorder>
@@ -914,6 +925,42 @@ async function onUpdateWeather(): Promise<void> {
             : 'Could not fetch the current forecast; Weather Summary unchanged.';
     } finally {
         updatingWeather.value = false;
+    }
+}
+
+const updatingActions = ref(false);
+
+/** Rebuild §8 from logs and Obj | Strategy | Tactics, replacing the rows (#84). */
+async function onUpdateActions(): Promise<void> {
+    const mission = activeMission.value;
+    if (!mission) return;
+    if (form.actions.some((r) => r.time.trim() || r.actions.trim()) && !window.confirm(
+        'Replace the §8 Current / Planned Actions rows with ones rebuilt from 201-tagged logs '
+        + 'and Obj | Strategy | Tactics? Rows typed here are replaced.',
+    )) return;
+    updatingActions.value = true;
+    try {
+        const { autoActions } = await loadIcs201FromMission(mission.guid, mission.token, mission.name, mission);
+        if (!autoActions.length) {
+            statusError.value = true;
+            status.value = 'No 201-tagged logs or Obj | Strategy | Tactics to rebuild §8 from; rows unchanged.';
+            return;
+        }
+        const pagesNeeded = Math.ceil(autoActions.length / MAX_ACTION_ROWS) - 1;
+        form.actionContinuationPages = normalizeActionContinuationPages(
+            Math.max(form.actionContinuationPages, pagesNeeded),
+        );
+        const capacity = actionRowCapacity(form.actionContinuationPages);
+        form.actions = Array.from({ length: capacity }, (_, i) => (
+            autoActions[i] ? { ...autoActions[i] } : { time: '', actions: '' }
+        ));
+        statusError.value = false;
+        status.value = `§8 rebuilt: ${autoActions.length} row${autoActions.length === 1 ? '' : 's'}. Save to keep them.`;
+    } catch (err) {
+        statusError.value = true;
+        status.value = `Could not rebuild §8: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+        updatingActions.value = false;
     }
 }
 

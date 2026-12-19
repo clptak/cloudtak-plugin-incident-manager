@@ -194,6 +194,33 @@ export function formatTacticsForDisplay(strategies: StrategyCell[]): string {
     return parts.length > 0 ? parts.join('\n') : '\u2014';
 }
 
+/**
+ * ICS 201 §8 action lines from Obj | Strategy | Tactics (#84): one line per
+ * tactic, led by its strategy ("1. Strategy - 1.1 Tactic"). Objectives are
+ * left out, since §7 already lists them. A strategy with no tactics gets a
+ * line of its own; numbering restarts for each objective.
+ */
+export function strategyTacticActionLines(objectiveRows: ObjectiveRow[]): string[] {
+    const lines: string[] = [];
+    for (const row of objectiveRows) {
+        if (!rowHasContent(row)) continue;
+        row.strategies.forEach((strategy, si) => {
+            const stratText = strategy.text.trim();
+            const strategyLabel = stratText ? `${si + 1}. ${stratText}` : '';
+            let tactics = 0;
+            strategy.tactics.forEach((tactic, ti) => {
+                const tacText = tactic.text.trim();
+                if (!tacText) return;
+                tactics += 1;
+                const tacticLabel = `${si + 1}.${ti + 1} ${tacText}`;
+                lines.push(strategyLabel ? `${strategyLabel} - ${tacticLabel}` : tacticLabel);
+            });
+            if (!tactics && strategyLabel) lines.push(strategyLabel);
+        });
+    }
+    return lines;
+}
+
 export function rowHasContent(row: ObjectiveRow): boolean {
     if (row.objective.trim()) return true;
     for (const strategy of row.strategies) {
