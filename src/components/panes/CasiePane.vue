@@ -638,94 +638,16 @@
                     </div>
                 </template>
 
-                <div class='row g-2'>
-                    <div class='col-md-4'>
-                        <TablerInput
-                            v-model='draft.name'
-                            label='Scenario Name'
-                            placeholder='e.g. Search 12 and 14 with K9'
-                        />
-                    </div>
-                    <div class='col-md-4'>
-                        <label class='form-label'>Fork After</label>
-                        <select
-                            v-model.number='draft.throughOp'
-                            class='form-select form-select-sm'
-                        >
-                            <option :value='0'>
-                                Initial Consensus (OP-0)
-                            </option>
-                            <option
-                                v-for='n in realOpNumbers'
-                                :key='n'
-                                :value='n'
-                            >
-                                OP{{ n }}
-                            </option>
-                        </select>
-                    </div>
-                </div>
-
-                <p class='text-uppercase text-white-50 small mb-1 mt-3'>
-                    Hypothetical Searches
+                <p class='small text-muted mb-2'>
+                    Forecast POA from PODs you expect, before any debrief is in.
                 </p>
-                <div
-                    v-for='(h, i) in draft.hypotheticals'
-                    :key='i'
-                    class='d-flex align-items-center gap-2 mb-1'
-                >
-                    <select
-                        v-model='h.segmentUid'
-                        class='form-select form-select-sm w-auto'
-                    >
-                        <option value=''>
-                            — segment —
-                        </option>
-                        <option
-                            v-for='seg in inputs.segments'
-                            :key='seg.uid'
-                            :value='seg.uid'
-                        >
-                            {{ inputs.segmentLabels[seg.uid] }}
-                        </option>
-                    </select>
-                    <input
-                        v-model.number='h.pod'
-                        type='number'
-                        class='form-control form-control-sm'
-                        style='width: 90px;'
-                        placeholder='POD %'
-                        min='0'
-                        max='100'
-                    >
-                    <span class='text-muted small'>in OP</span>
-                    <input
-                        v-model.number='h.opNumber'
-                        type='number'
-                        class='form-control form-control-sm'
-                        style='width: 70px;'
-                        :min='draft.throughOp + 1'
-                    >
-                    <button
-                        class='btn btn-outline-danger btn-sm'
-                        @click='draft.hypotheticals.splice(i, 1)'
-                    >
-                        ×
-                    </button>
-                </div>
-                <div class='d-flex flex-wrap gap-2 mt-2'>
-                    <button
-                        class='btn btn-outline-primary btn-sm'
-                        @click='addHypothetical'
-                    >
-                        + Add search
-                    </button>
+                <div class='d-flex flex-wrap gap-2'>
                     <button
                         class='btn btn-primary btn-sm'
-                        :disabled='!canCompute'
-                        @click='computeDraft'
+                        :disabled='!inputs.segments.length'
+                        @click='whatIfOpen = true'
                     >
-                        Compute
+                        Enter PODs…
                     </button>
                     <button
                         class='btn btn-outline-success btn-sm'
@@ -735,6 +657,20 @@
                         {{ savingScenario ? 'Saving…' : 'Save scenario' }}
                     </button>
                 </div>
+                <div
+                    v-if='canCompute && !draft.name.trim()'
+                    class='form-text'
+                >
+                    Give the scenario a name under Enter PODs to save it.
+                </div>
+                <WhatIfModal
+                    v-if='whatIfOpen'
+                    :scenario='draft'
+                    :op-numbers='realOpNumbers'
+                    :segments='whatIfSegments'
+                    @accept='onWhatIfAccept'
+                    @cancel='whatIfOpen = false'
+                />
 
                 <div
                     v-if='scenarioHistory'
@@ -750,16 +686,32 @@
                         <table class='table table-sm small mb-0'>
                             <thead>
                                 <tr>
-                                    <th>Segment</th><th class='text-end'>
-                                        POA now (real)
-                                    </th><th class='text-end'>
-                                        POA (scenario)
+                                    <th
+                                        v-for='col in SCENARIO_COLUMNS'
+                                        :key='col.key'
+                                        :class='{ "text-end": col.key !== "segment" }'
+                                        :aria-sort='scenarioSort.key === col.key ? (scenarioSort.asc ? "ascending" : "descending") : "none"'
+                                    >
+                                        <button
+                                            type='button'
+                                            class='btn btn-link btn-sm p-0 text-reset text-decoration-none fw-bold'
+                                            :title='`Sort by ${col.label}`'
+                                            @click='sortScenario(col.key)'
+                                        >
+                                            {{ col.label }}
+                                            <component
+                                                :is='scenarioSort.key === col.key && scenarioSort.asc ? IconChevronUp : IconChevronDown'
+                                                :size='14'
+                                                stroke='2'
+                                                :class='{ "opacity-25": scenarioSort.key !== col.key }'
+                                            />
+                                        </button>
                                     </th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr
-                                    v-for='seg in sortedSegments'
+                                    v-for='seg in scenarioSegments'
                                     :key='seg.uid'
                                 >
                                     <td>{{ inputs.segmentLabels[seg.uid] }}</td>
@@ -820,10 +772,11 @@
 
 <script setup lang='ts'>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { IconChevronDown } from '@tabler/icons-vue';
+import { IconChevronDown, IconChevronUp } from '@tabler/icons-vue';
 import { TablerBorder, TablerInlineAlert, TablerInput } from '@tak-ps/vue-tabler';
 import { useIncident } from '../../composables/useIncident.ts';
 import PoaLockCard from '../PoaLockCard.vue';
+import WhatIfModal from './WhatIfModal.vue';
 import type { DebriefRecord } from '../../domain/entities.ts';
 import {
     computeOpHistory,
@@ -876,6 +829,37 @@ const history = computed(() =>
 type SortKey = 'segment' | number;
 const sortKey = ref<SortKey>('segment');
 const sortDir = ref<'asc' | 'desc'>('asc');
+
+// The scenario result sorts on its own: by segment, or either POA column.
+type ScenarioSortKey = 'segment' | 'now' | 'scenario';
+const SCENARIO_COLUMNS: { key: ScenarioSortKey; label: string }[] = [
+    { key: 'segment', label: 'Segment' },
+    { key: 'now', label: 'POA now (real)' },
+    { key: 'scenario', label: 'POA (scenario)' },
+];
+const scenarioSort = reactive<{ key: ScenarioSortKey; asc: boolean }>({ key: 'segment', asc: true });
+
+function sortScenario(key: ScenarioSortKey): void {
+    if (scenarioSort.key === key) {
+        scenarioSort.asc = !scenarioSort.asc;
+    } else {
+        scenarioSort.key = key;
+        // Highest POA first, as in the table above.
+        scenarioSort.asc = key === 'segment';
+    }
+}
+
+const scenarioSegments = computed(() => {
+    const dir = scenarioSort.asc ? 1 : -1;
+    const labels = inputs.value.segmentLabels;
+    const list = [...inputs.value.segments];
+    if (scenarioSort.key === 'segment') {
+        return list.sort((a, b) => dir * (labels[a.uid] ?? a.uid).localeCompare(
+            labels[b.uid] ?? b.uid, undefined, { numeric: true }));
+    }
+    const poa = (scenarioSort.key === 'now' ? history.value : scenarioHistory.value)?.final.poa;
+    return list.sort((a, b) => dir * ((poa?.[a.uid] ?? 0) - (poa?.[b.uid] ?? 0)));
+});
 
 function setSort(key: SortKey): void {
     if (sortKey.value === key) {
@@ -961,13 +945,15 @@ function fmt(value: number | undefined): string {
     return value === undefined ? '—' : value.toFixed(1);
 }
 
-function addHypothetical(): void {
-    const next: DebriefRecord = {
-        opNumber: Math.max(draft.throughOp + 1, (realOpNumbers.value.at(-1) ?? 0) + 1),
-        segmentUid: '',
-        pod: 0,
-    };
-    draft.hypotheticals.push(next);
+const whatIfOpen = ref(false);
+const whatIfSegments = computed(() => inputs.value.segments
+    .map((seg) => ({ uid: seg.uid, label: inputs.value.segmentLabels[seg.uid] ?? seg.uid }))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })));
+
+function onWhatIfAccept(scenario: Scenario): void {
+    Object.assign(draft, scenario);
+    whatIfOpen.value = false;
+    computeDraft();
 }
 
 function validHypotheticals(): DebriefRecord[] {
