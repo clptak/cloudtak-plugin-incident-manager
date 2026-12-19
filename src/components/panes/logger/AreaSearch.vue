@@ -1647,6 +1647,7 @@ import {
     ics204aPdfData,
     ics204aMapItems,
     prefillIcs204a,
+    suggestTask,
     toLocalInput,
     type Ics204aMapItem,
     type Ics204aPickTarget,
@@ -2154,9 +2155,31 @@ async function uploadIcs204a(d: DebriefRecord): Promise<void> {
 async function toggleIcs204a(): Promise<void> {
     ics204aOpen.value = !ics204aOpen.value;
     if (!ics204aOpen.value || editingKey.value) return;
+    applyTaskSuggestion();
     if (!ics204aForm.completedAt) ics204aForm.completedAt = toLocalInput(new Date().toISOString());
     if (!ics204aForm.debriefedBy) ics204aForm.debriefedBy = await loadMyCallsign();
 }
+
+/** What applyTaskSuggestion last wrote, so typed or ICS 204 text is left alone. */
+let suggestedTask = { taskNumber: '', taskName: '' };
+
+/** Fill Task # and Task name from the segment, OP and team (#75). */
+function applyTaskSuggestion(): void {
+    // A record being corrected keeps what was saved with it.
+    if (editingKey.value || !isSearchIncident.value) return;
+    // Only into 204A details that are open or already started: a plain POD entry gets none.
+    if (!ics204aOpen.value && !debriefForm.assignmentId && !ics204aFilledCount.value) return;
+    const uid = debriefForm.segmentUid;
+    const next = uid
+        ? suggestTask(debriefForm.opNumber, segmentLabel(uid), debriefForm.resource)
+        : { taskNumber: '', taskName: '' };
+    for (const key of ['taskNumber', 'taskName'] as const) {
+        if (!ics204aForm[key] || ics204aForm[key] === suggestedTask[key]) ics204aForm[key] = next[key];
+    }
+    suggestedTask = next;
+}
+
+watch(() => [debriefForm.segmentUid, debriefForm.opNumber, debriefForm.resource], applyTaskSuggestion);
 
 /** Debrief from an assignment: task name and team leader from its ICS 204, who and when. */
 async function prefillIcs204aFor(a: OpAssignment): Promise<void> {
@@ -2169,6 +2192,7 @@ async function prefillIcs204aFor(a: OpAssignment): Promise<void> {
     // The user may have moved on to another assignment while this loaded.
     if (debriefForm.assignmentId !== (a.id ?? '') || debriefForm.segmentUid !== a.segmentUid) return;
     setIcs204aForm(prefillIcs204a(a, plans, callsign, new Date().toISOString()));
+    applyTaskSuggestion();
 }
 
 /** The assignment the debrief form is filled from, if any. */
