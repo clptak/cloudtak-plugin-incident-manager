@@ -143,7 +143,7 @@ const manifest = {
     author: pkg.author?.name || pkg.author || undefined,
     license: pkg.license,
     homepage: 'https://github.com/clptak/cloudtak-plugin-incident-manager',
-    cloudtak: '~14.17.0', // relies on internals: retest before widening
+    cloudtak: '>=14.17.0 <14.19.0', // relies on internals: retest before widening
     sha256: createHash('sha256').update(index).digest('hex'),
     api_version: 1
 };

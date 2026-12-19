@@ -7,7 +7,7 @@ README.
 
 ## Build and check
 
-You need a CloudTAK checkout (14.17.x) with `npm install` run in both
+You need a CloudTAK checkout (14.17.x or 14.18.x) with `npm install` run in both
 `app/` and `api/`.
 
 ```bash
@@ -29,7 +29,7 @@ bundle.
 Every version tag also builds and checks the bundle on GitHub
 (**Actions → Runtime bundle**), which keeps the archive for 14 days.
 
-The bundle loads only on CloudTAK 14.17.x. It relies on CloudTAK internals, so
+The bundle loads only on CloudTAK 14.17.x and 14.18.x. It relies on CloudTAK internals, so
 after upgrading CloudTAK, retest before widening the range in `build.mjs` and
 the `CLOUDTAK_REF` in the workflow.
 

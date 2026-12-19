@@ -14,7 +14,7 @@ permissions:
 
 env:
   # The CloudTAK release the bundle is built and checked against
-  CLOUDTAK_REF: v14.17.0
+  CLOUDTAK_REF: v14.18.0
 
 jobs:
   bundle:
