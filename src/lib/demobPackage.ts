@@ -22,6 +22,7 @@ import {
 import { buildIapSections, loadIapInputs, type IapContext } from './iapData.ts';
 import { buildIapPdf } from './iapPdf.ts';
 import { iapPlanFromValue, prefillIapPlan, type IapPlan } from './iapPlanPersistence.ts';
+import { applyChartToIapPlan, iapOrgFromChart } from './iapOrgChart.ts';
 import { loadSchemaSubscription } from './incidentSubscription.ts';
 import { loadMissionSchema, missionSchemaFilename } from './missionSchema.ts';
 import { registryFromSchemaValue } from '../domain/registry.ts';
@@ -162,7 +163,9 @@ export async function buildDemobPackage(
             try {
                 onProgress?.(`Building IAP for OP${op.opNumber}…`);
                 const inputs = await loadIapInputs(mission, op);
-                const plan = saved ?? prefillIapPlan(inputs, null);
+                const plan = saved
+                    ? (inputs.orgChart ? applyChartToIapPlan(saved, iapOrgFromChart(inputs.orgChart)) : saved)
+                    : prefillIapPlan(inputs, null);
                 const ctx: IapContext = {
                     incidentName,
                     incidentNumber,

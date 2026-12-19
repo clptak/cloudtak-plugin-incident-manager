@@ -371,6 +371,17 @@
                         ICS 203 / 207 — Organization
                     </p>
                 </template>
+                <p class='form-text mt-0'>
+                    <template v-if='!chartAppliesToOp(props.op)'>
+                        This OP is {{ props.op.status }}: its names stay as saved and
+                        no longer follow the Personnel org chart.
+                    </template>
+                    <template v-else>
+                        Names come from the Personnel org chart: each named box there
+                        replaces the name here when the IAP opens. Once the OP is
+                        debriefing or closed, its saved IAP keeps these names.
+                    </template>
+                </p>
                 <div class='row g-2'>
                     <div
                         v-for='row in orgFields'
@@ -380,6 +391,17 @@
                         <TablerInput
                             v-model='plan.org[row.key]'
                             :label='row.label'
+                        />
+                    </div>
+                    <div
+                        v-for='b in BRANCH_SLOTS'
+                        :key='`branch-${b}`'
+                        class='col-md-4'
+                    >
+                        <TablerInput
+                            :model-value='plan.org.branchDirectors[b] ?? ""'
+                            :label='`Branch ${b + 1} Director`'
+                            @update:model-value='setBranchDirector(b, $event)'
                         />
                     </div>
                 </div>
@@ -402,11 +424,34 @@
                             :label='i === 0 ? "Division / Group" : undefined'
                         />
                     </div>
-                    <div class='col-md-7'>
+                    <div class='col-md-5'>
                         <TablerInput
                             v-model='d.supervisor'
                             :label='i === 0 ? "Supervisor" : undefined'
                         />
+                    </div>
+                    <div class='col-md-2'>
+                        <label
+                            v-if='i === 0'
+                            class='form-label'
+                        >Branch</label>
+                        <select
+                            class='form-select'
+                            :aria-label='`Branch for division ${d.name}`'
+                            :value='d.branch ?? ""'
+                            @change='setDivisionBranch(d, ($event.target as HTMLSelectElement).value)'
+                        >
+                            <option value=''>
+                                —
+                            </option>
+                            <option
+                                v-for='b in BRANCH_SLOTS'
+                                :key='b'
+                                :value='b'
+                            >
+                                {{ b + 1 }}
+                            </option>
+                        </select>
                     </div>
                     <div class='col-md-2 d-flex align-items-end'>
                         <button
@@ -1278,8 +1323,10 @@ import {
     loadPreviousIapPlan,
     prefillIapPlan,
     saveIapPlan,
+    type IapDivision,
     type IapPlan,
 } from '../../../lib/iapPlanPersistence.ts';
+import { applyChartToIapPlan, chartAppliesToOp, iapOrgFromChart } from '../../../lib/iapOrgChart.ts';
 
 const props = defineProps<{
     op: OpPeriodRegistryEntry;
@@ -1353,7 +1400,35 @@ const orgFields = [
     { key: 'planningChief', label: 'Planning Section Chief' },
     { key: 'logisticsChief', label: 'Logistics Section Chief' },
     { key: 'financeChief', label: 'Finance / Admin Chief' },
+    { key: 'airOpsBranchDirector', label: 'Air Ops Branch Director' },
+    { key: 'resourcesUnit', label: 'Resources Unit' },
+    { key: 'situationUnit', label: 'Situation Unit' },
+    { key: 'documentationUnit', label: 'Documentation Unit' },
+    { key: 'demobilizationUnit', label: 'Demobilization Unit' },
+    { key: 'supportBranchDirector', label: 'Support Branch Director' },
+    { key: 'supplyUnit', label: 'Supply Unit' },
+    { key: 'facilitiesUnit', label: 'Facilities Unit' },
+    { key: 'groundSupportUnit', label: 'Ground Support Unit' },
+    { key: 'serviceBranchDirector', label: 'Service Branch Director' },
+    { key: 'communicationsUnit', label: 'Communications Unit' },
+    { key: 'medicalUnit', label: 'Medical Unit' },
+    { key: 'foodUnit', label: 'Food Unit' },
 ] as const;
+
+/** The ICS 203 has three Branch blocks. */
+const BRANCH_SLOTS = [0, 1, 2] as const;
+
+function setBranchDirector(index: number, value: string): void {
+    if (!plan.value) return;
+    const list = plan.value.org.branchDirectors;
+    while (list.length <= index) list.push('');
+    list[index] = value;
+}
+
+function setDivisionBranch(d: IapDivision, value: string): void {
+    if (value === '') delete d.branch;
+    else d.branch = Number(value);
+}
 
 const formsLabel = computed(() => {
     if (!plan.value) return '';
@@ -1379,7 +1454,10 @@ async function load(prefer: 'saved' | 'prefill' = 'saved'): Promise<void> {
 
         const saved = prefer === 'saved' ? await loadIapPlan(mission, props.op.opNumber) : null;
         if (saved) {
-            plan.value = saved;
+            // The Personnel chart's names replace the saved ones (#83).
+            plan.value = inputs.orgChart
+                ? applyChartToIapPlan(saved, iapOrgFromChart(inputs.orgChart))
+                : saved;
         } else {
             const previous = await loadPreviousIapPlan(mission, props.op.opNumber, props.registry);
             plan.value = prefillIapPlan(inputs, previous);
