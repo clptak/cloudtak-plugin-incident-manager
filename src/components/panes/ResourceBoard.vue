@@ -636,7 +636,7 @@ import { loadIncidentSubscription } from '../../lib/incidentSubscription.ts';
 import { nowDatetimeLocal } from '../../lib/incidentInfo.ts';
 import { listMissionCots, type MissionCotRef } from '../../lib/missionCots.ts';
 import { createAssignmentStore } from '../../lib/opAssignmentPersistence.ts';
-import { pendingOpAssign, pendingOpDebrief } from '../../lib/pendingOpAssign.ts';
+import { pendingOpAssign, pendingOpDebrief, pendingResourcesOp } from '../../lib/pendingOpAssign.ts';
 import {
     boardResources,
     boardSummary,
@@ -754,6 +754,13 @@ function pickOp(op: BoardOp): void {
     closeResource();
     assignFor.value = null;
 }
+
+// "Add a resource" in Operational Periods (#71): open the board on that OP.
+watch(pendingResourcesOp, (op) => {
+    if (op === null) return;
+    pendingResourcesOp.value = null;
+    pickOp(op);
+}, { immediate: true });
 
 // ── OP segment assignments and debriefs (read-only here) ──────────────────
 const opAssignments = ref<OpAssignment[]>([]);
