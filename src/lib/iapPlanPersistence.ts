@@ -12,8 +12,14 @@ import type { ActiveMission } from '../composables/useIncident.ts';
 import type { OpPeriodRegistryEntry } from '../domain/entities.ts';
 import { loadSchemaSubscription, schemaMissionToken } from './incidentSubscription.ts';
 import { loadMissionSchema, saveMissionSchema, type MissionSchema } from './missionSchema.ts';
-import type { IapInputs } from './iapData.ts';
-import { applyChartToIapPlan, iapOrgFromChart, iapOrgFromSources, iapOrgFromValue } from './iapOrgChart.ts';
+import { loadIapInputs, type IapInputs } from './iapData.ts';
+import {
+    applyChartToIapPlan,
+    closingIapPlan,
+    iapOrgFromChart,
+    iapOrgFromSources,
+    iapOrgFromValue,
+} from './iapOrgChart.ts';
 import { priorPlanFor } from '../domain/iap.ts';
 import { countsInSearchMath, workAssignmentText } from '../domain/assignmentKind.ts';
 import { blankMedical, copyMedical, medicalFromValue, type IapMedical } from './iapMedical.ts';
@@ -506,4 +512,22 @@ export async function saveIapPlan(mission: ActiveMission, plan: IapPlan): Promis
         legacyLogId: loaded.legacyLogId,
         missionToken: schemaMissionToken(sub, mission),
     });
+}
+
+/**
+ * Save the OP's IAP with the org chart's current names, just before the OP
+ * closes (#85). A closed OP no longer follows the chart, so this is the
+ * record of who held each position when the OP ended.
+ */
+export async function snapshotIapPlanAtClose(
+    mission: ActiveMission,
+    op: OpPeriodRegistryEntry,
+    registry: OpPeriodRegistryEntry[],
+): Promise<void> {
+    const inputs = await loadIapInputs(mission, op);
+    const saved = await loadIapPlan(mission, op.opNumber);
+    const chart = inputs.orgChart ? iapOrgFromChart(inputs.orgChart) : null;
+    const previous = saved ? null : await loadPreviousIapPlan(mission, op.opNumber, registry);
+    const plan = closingIapPlan(saved, chart, () => prefillIapPlan(inputs, previous));
+    await saveIapPlan(mission, plan);
 }

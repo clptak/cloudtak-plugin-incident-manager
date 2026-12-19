@@ -219,3 +219,17 @@ export function ics207OperationsBoxes(plan: IapPlan): string[] {
     }
     return boxes.slice(0, 4);
 }
+
+/**
+ * The IAP an OP keeps when it closes (#85): its saved plan with the chart's
+ * names put on, or, with no saved plan, a fresh prefill (which takes the
+ * chart's names itself).
+ */
+export function closingIapPlan(
+    saved: IapPlan | null,
+    chart: IapChartOrg | null,
+    prefill: () => IapPlan,
+): IapPlan {
+    if (!saved) return prefill();
+    return chart ? applyChartToIapPlan(saved, chart) : saved;
+}

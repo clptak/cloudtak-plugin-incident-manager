@@ -5,6 +5,7 @@ import { newRoleNode, newTeamNode, type HastyTreeNode } from './hastyTeamTree.ts
 import {
     applyChartToIapPlan,
     chartAppliesToOp,
+    closingIapPlan,
     ics203DivisionRows,
     ics207OperationsBoxes,
     iapOrgFromChart,
@@ -154,4 +155,20 @@ test('only planning and open OPs follow the chart; debriefing and closed OPs kee
     assert.equal(chartAppliesToOp({ status: 'open' }), true);
     assert.equal(chartAppliesToOp({ status: 'debriefing' }), false);
     assert.equal(chartAppliesToOp({ status: 'closed' }), false);
+});
+
+test('closing an OP keeps its saved IAP with the chart names put on, or prefills one', () => {
+    const saved = planFrom({ org: { incidentCommander: 'Old IC', planningChief: 'Pia Planner' } });
+    const chart = iapOrgFromChart(sampleChart());
+    let prefilled = 0;
+    const prefill = (): IapPlan => { prefilled += 1; return planFrom({ org: { incidentCommander: 'Fresh' } }); };
+
+    const kept = closingIapPlan(saved, chart, prefill);
+    assert.equal(kept.org.incidentCommander, 'Pat Commander');
+    assert.equal(kept.org.planningChief, 'Pia Planner');
+    assert.equal(prefilled, 0);
+
+    assert.equal(closingIapPlan(saved, null, prefill), saved, 'no chart: the saved plan as it is');
+    assert.equal(closingIapPlan(null, chart, prefill).org.incidentCommander, 'Fresh');
+    assert.equal(prefilled, 1);
 });
