@@ -277,6 +277,19 @@ export function isValidDemaMission(value: string): boolean {
     return v === '' || DEMA_MISSION_RE.test(v);
 }
 
+/**
+ * Incident Name for the ICS 234-CG (#78): Initial Information's Incident Name,
+ * else its Department Report Number, else its Activity Number. Never the
+ * DataSync name, which means nothing to a reader outside CloudTAK.
+ */
+export function ics234IncidentName(
+    f: Pick<IncidentInfoForm, 'incidentName' | 'incidentId' | 'eventId'>,
+): string {
+    return [f.incidentName, f.incidentId, f.eventId]
+        .map((s) => (s ?? '').trim())
+        .find(Boolean) ?? '';
+}
+
 export function blankIncidentInfoForm(): IncidentInfoForm {
     return {
         incidentName: '',
