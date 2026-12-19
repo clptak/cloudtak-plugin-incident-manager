@@ -94,7 +94,16 @@
                     v-model='form.weatherSummary'
                     label='Weather Summary'
                     :rows='4'
+                    description='Filled from the forecast only when empty. Saved text is kept; use Update weather to replace it.'
                 />
+                <button
+                    type='button'
+                    class='btn btn-outline-light btn-sm mt-1'
+                    :disabled='loading || updatingWeather'
+                    @click='onUpdateWeather'
+                >
+                    {{ updatingWeather ? 'Updating…' : 'Update weather' }}
+                </button>
             </div>
             <div class='row g-2'>
                 <div class='col-md-4'>
@@ -372,11 +381,22 @@
                     · {{ actionCapacity }} action rows ({{ MAX_ACTION_ROWS }} per page)
                 </span>
             </div>
+            <button
+                type='button'
+                class='btn btn-outline-light btn-sm mt-1'
+                :disabled='loading || updatingActions'
+                title='Rebuild §8 from 201-tagged logs, planned / current logs and Obj | Strategy | Tactics'
+                @click='onUpdateActions'
+            >
+                {{ updatingActions ? 'Updating…' : 'Update actions' }}
+            </button>
             <div class='form-text mt-1'>
-                Prefills from mission logs tagged <code>201</code> or <code>#201</code>
+                Filled only while §8 is empty; saved rows are kept. Use Update actions to
+                rebuild them. Prefills from mission logs tagged <code>201</code> or <code>#201</code>
                 (time = log date/timestamp, actions = remarks with line breaks collapsed), then
-                <code>planned</code> / <code>current</code>, then Obj | Strategy | Tactics as separate
-                Objective / strategy (<code>1.</code>) / tactic (<code>1.1</code>) rows.
+                <code>planned</code> / <code>current</code>, then Obj | Strategy | Tactics as one row
+                per tactic, led by its strategy (<code>1. Strategy - 1.1 Tactic</code>); objectives
+                are listed in §7, not here.
                 Overflow spills onto §8 continuation pages (header + Time/Actions, no §7).
             </div>
         </TablerBorder>
@@ -569,7 +589,8 @@
             </button>
             <button
                 type='button'
-                class='btn btn-outline-primary btn-sm'
+                class='btn btn-sm'
+                :class='dataSyncBtn("mgmt", true)'
                 :disabled='saving'
                 @click='onSaveToMission'
             >
@@ -707,7 +728,8 @@
                 </button>
                 <button
                     type='button'
-                    class='btn btn-outline-primary btn-sm'
+                    class='btn btn-sm'
+                    :class='dataSyncBtn("mgmt", true)'
                     :disabled='uploading'
                     @click='onAddPdfToDataSync'
                 >
@@ -719,6 +741,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import DataSyncDestination from '../../DataSyncDestination.vue';
 import { useStoredFlag } from '../../../composables/useStoredFlag.ts';
 import { clearFrame, savedFrame, startMapFraming } from '../../../lib/mapFrame.ts';
@@ -747,6 +770,7 @@ import {
 } from '../../../lib/ics201.ts';
 import { parseCoordinates } from '../../../lib/coords.ts';
 import { fetchWeatherSummary } from '../../../lib/irBriefingWeather.ts';
+import { resolveWeatherSummary } from '../../../lib/weatherSummary.ts';
 import {
     buildIcs201Pdf,
     defaultIcs201Filename,
@@ -867,14 +891,76 @@ const visibleResources = computed(() => {
     return form.resources.slice(0, Math.max(last + 2, 4));
 });
 
-async function loadWeatherIfNeeded(preserveExisting: boolean): Promise<void> {
+/** Fill an empty Weather Summary; `force` replaces saved text (#76). */
+async function loadWeather(force = false): Promise<boolean> {
     const coords = weatherLatLng();
-    if (!coords) return;
-    if (preserveExisting && form.weatherSummary.trim()) return;
+    if (!coords) return false;
+    const before = form.weatherSummary;
+    form.weatherSummary = await resolveWeatherSummary(
+        before,
+        () => fetchWeatherSummary(coords.lng, coords.lat),
+        force,
+    );
+    return form.weatherSummary !== before;
+}
+
+const updatingWeather = ref(false);
+
+async function onUpdateWeather(): Promise<void> {
+    if (!weatherLatLng()) {
+        statusError.value = true;
+        status.value = 'No IPP location to fetch weather for.';
+        return;
+    }
+    if (form.weatherSummary.trim() && !window.confirm(
+        'Replace the saved Weather Summary with the current forecast? '
+        + 'The saved text is the weather recorded for this incident.',
+    )) return;
+    updatingWeather.value = true;
     try {
-        form.weatherSummary = await fetchWeatherSummary(coords.lng, coords.lat);
-    } catch {
-        if (!preserveExisting) form.weatherSummary = '';
+        const changed = await loadWeather(true);
+        statusError.value = !changed;
+        status.value = changed
+            ? 'Weather Summary updated from the current forecast. Save to keep it.'
+            : 'Could not fetch the current forecast; Weather Summary unchanged.';
+    } finally {
+        updatingWeather.value = false;
+    }
+}
+
+const updatingActions = ref(false);
+
+/** Rebuild §8 from logs and Obj | Strategy | Tactics, replacing the rows (#84). */
+async function onUpdateActions(): Promise<void> {
+    const mission = activeMission.value;
+    if (!mission) return;
+    if (form.actions.some((r) => r.time.trim() || r.actions.trim()) && !window.confirm(
+        'Replace the §8 Current / Planned Actions rows with ones rebuilt from 201-tagged logs '
+        + 'and Obj | Strategy | Tactics? Rows typed here are replaced.',
+    )) return;
+    updatingActions.value = true;
+    try {
+        const { autoActions } = await loadIcs201FromMission(mission.guid, mission.token, mission.name, mission);
+        if (!autoActions.length) {
+            statusError.value = true;
+            status.value = 'No 201-tagged logs or Obj | Strategy | Tactics to rebuild §8 from; rows unchanged.';
+            return;
+        }
+        const pagesNeeded = Math.ceil(autoActions.length / MAX_ACTION_ROWS) - 1;
+        form.actionContinuationPages = normalizeActionContinuationPages(
+            Math.max(form.actionContinuationPages, pagesNeeded),
+        );
+        const capacity = actionRowCapacity(form.actionContinuationPages);
+        form.actions = Array.from({ length: capacity }, (_, i) => (
+            autoActions[i] ? { ...autoActions[i] } : { time: '', actions: '' }
+        ));
+        statusError.value = false;
+        status.value = `§8 rebuilt: ${autoActions.length} row${autoActions.length === 1 ? '' : 's'}. Save to keep them.`;
+    } catch (err) {
+        statusError.value = true;
+        status.value = `Could not rebuild §8: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+        updatingActions.value = false;
     }
 }
 
@@ -981,7 +1067,7 @@ async function loadAll(preserveUserFields = false): Promise<void> {
         ensureActionRowCapacity(form);
         syncObjectivesSnapshot(form);
 
-        await loadWeatherIfNeeded(preserveUserFields);
+        await loadWeather();
     } catch (err) {
         statusError.value = true;
         status.value = err instanceof Error ? err.message : String(err);

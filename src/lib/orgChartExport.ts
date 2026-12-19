@@ -133,6 +133,8 @@ function notesLineForNode(self: AssignmentNodeSelf): string {
     if (self.type === 'role') {
         const title = (self.roleTitle ?? self.title).trim();
         const name = personNameForExport(self.assigneeName);
+        // An ICS box nobody fills (the template's, #82) says nothing on the forms.
+        if (!name && self.roleCategory === 'incident-command') return '';
         if (title && name) return `${title}: ${name}`;
         return title || name || '';
     }

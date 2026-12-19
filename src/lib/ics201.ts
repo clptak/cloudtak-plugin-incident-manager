@@ -9,6 +9,7 @@ import {
     parseObjectiveStatusFromKeywords,
     pickPostObjectiveRows,
     rowHasContent,
+    strategyTacticActionLines,
     type ObjectiveRow,
 } from './incidentPost.ts';
 import { incidentPostFromSchema, incidentPostSavedAt } from './incidentPostPersistence.ts';
@@ -740,31 +741,10 @@ export function actionsFromLogsAndPost(
         if (pushLogRow(log, `${prefix}${logRemarks(log)}`)) return padActions(rows, capacity);
     }
 
-    for (const row of objectiveRows) {
-        if (!rowHasContent(row)) continue;
+    // Obj | Strategy | Tactics: one row per tactic, led by its strategy (#84).
+    for (const actions of strategyTacticActionLines(objectiveRows)) {
         if (rows.length >= capacity) break;
-
-        const obj = row.objective.trim();
-        if (obj) {
-            rows.push({ time: '', actions: `Objective: ${obj}` });
-            if (rows.length >= capacity) break;
-        }
-
-        for (let si = 0; si < row.strategies.length; si++) {
-            if (rows.length >= capacity) break;
-            const strategy = row.strategies[si];
-            const stratText = strategy.text.trim();
-            if (stratText) {
-                rows.push({ time: '', actions: `${si + 1}. ${stratText}` });
-                if (rows.length >= capacity) break;
-            }
-            for (let ti = 0; ti < strategy.tactics.length; ti++) {
-                if (rows.length >= capacity) break;
-                const tacText = strategy.tactics[ti].text.trim();
-                if (!tacText) continue;
-                rows.push({ time: '', actions: `${si + 1}.${ti + 1} ${tacText}` });
-            }
-        }
+        rows.push({ time: '', actions });
     }
 
     return padActions(rows, capacity);
@@ -888,9 +868,27 @@ async function loadIcs201OrgFromTree(
     }
 }
 
+/** §9 officer and chief boxes, each filled from the org chart role of the same name. */
+const ICS201_ORG_ROLE_FIELDS = [
+    'incidentCommanders',
+    'liaisonOfficer',
+    'safetyOfficer',
+    'publicInformationOfficer',
+    'planningSectionChief',
+    'operationsSectionChief',
+    'financeSectionChief',
+    'logisticsSectionChief',
+] as const;
+
 export interface LoadedIcs201 {
     form: Ics201Form;
     sources: Ics201Sources;
+    /**
+     * §8 rows rebuilt from `201` logs, `planned` / `current` logs and
+     * Obj | Strategy | Tactics, ignoring the saved form (#84). Only rows
+     * with content; for "Update actions".
+     */
+    autoActions: Ics201ActionRow[];
 }
 
 /** Load auto-filled + persisted ICS 201 values from mission logs and metadata. */
@@ -1042,8 +1040,10 @@ export async function loadIcs201FromMission(
             ? saved.form.initialPlanningPoint
             : '';
         form.initialPlanningPoint = ippAfterSavedForm(savedIpp, ipp?.text ?? '');
-        if (!form.incidentCommanders.trim() && orgChart.incidentCommanders) {
-            form.incidentCommanders = orgChart.incidentCommanders;
+        // A box left blank on the saved form still takes the org chart's name (#82).
+        for (const field of ICS201_ORG_ROLE_FIELDS) {
+            const fromChart = orgChart[field];
+            if (!form[field].trim() && fromChart) form[field] = fromChart;
         }
         if (!form.organizationNotes.trim() && orgChart.organizationNotes) {
             form.organizationNotes = orgChart.organizationNotes;
@@ -1085,7 +1085,13 @@ export async function loadIcs201FromMission(
     }
 
     ensureActionRowCapacity(form);
-    return { form, sources };
+    const autoActions = actionsFromLogsAndPost(
+        logs,
+        objectiveRows,
+        actionRowCapacity(MAX_ACTION_CONTINUATION_PAGES),
+    ).filter((r) => r.time.trim() || r.actions.trim());
+
+    return { form, sources, autoActions };
 }
 
 /** Refresh auto-filled sources while preserving user-edited fields. */

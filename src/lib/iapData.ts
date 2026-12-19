@@ -13,6 +13,14 @@ import { loadIcs201FromMission, type Ics201Form } from './ics201.ts';
 import { loadSchemaSubscription } from './incidentSubscription.ts';
 import { incidentPostFromSchema } from './incidentPostPersistence.ts';
 import { loadMissionSchema } from './missionSchema.ts';
+import type { HastyTreeNode } from './hastyTeamTree.ts';
+import { orgChartFromSchemaValue } from './orgChartPersistence.ts';
+import {
+    ICS203_BRANCH_BLOCKS,
+    chartAppliesToOp,
+    ics203DivisionRows,
+    ics207OperationsBoxes,
+} from './iapOrgChart.ts';
 import { opAssignmentsFromSchema } from './opAssignmentPersistence.ts';
 import { resourceAssignmentsFromSchemaValue, type ResourceAssignment } from './resourceAssignments.ts';
 import { iapFormPlan as planForms, isUasLabel, type IncidentCategory } from '../domain/iap.ts';
@@ -38,6 +46,8 @@ export interface IapInputs {
     /** True when any OP resource is a drone/UAS — pulls in ICS 220. */
     hasUas: boolean;
     preparedBy: string;
+    /** The Personnel org chart; its names fill ICS 203/207 (#83). Null once the OP is debriefing or closed. */
+    orgChart?: HastyTreeNode | null;
 }
 
 function splitDt(iso: string | undefined): { date: string; time: string } {
@@ -99,6 +109,8 @@ export async function loadIapInputs(
         category: opts.category ?? 'search',
         hasUas: resources.some(isUasResource),
         preparedBy: opts.preparedBy ?? form201.preparedByName ?? '',
+        // A debriefing or closed OP keeps its saved names; only live OPs follow the chart.
+        orgChart: chartAppliesToOp(op) ? orgChartFromSchemaValue(schema.assignments_org_chart) : null,
     };
 }
 
@@ -178,6 +190,19 @@ function ics203(plan: IapPlan, ctx: IapContext): FilledForm {
         'Logistics Section Chief': plan.org.logisticsChief,
         'Finance/Adminsitration Section Chief': plan.org.financeChief,
         'Operations Section Chief 1': plan.org.operationsChief,
+        'Air Ops Branch Dir': plan.org.airOpsBranchDirector,
+        'Planning Section Resources Unit': plan.org.resourcesUnit,
+        'Planning Section Situation Unit': plan.org.situationUnit,
+        'Planning Section Documentation Unit': plan.org.documentationUnit,
+        'Planning Section Demobilization Unit': plan.org.demobilizationUnit,
+        'Support Branch Director': plan.org.supportBranchDirector,
+        'Support Branch Supply Unit': plan.org.supplyUnit,
+        'Support Branch Facilities Unit': plan.org.facilitiesUnit,
+        'Support Branch Ground Support Unit': plan.org.groundSupportUnit,
+        'Service Branch Director': plan.org.serviceBranchDirector,
+        'Service Branch Communications Unit': plan.org.communicationsUnit,
+        'Service Branch Medical Unit': plan.org.medicalUnit,
+        'Service Branch Food Unit': plan.org.foodUnit,
         '9 Prepared by Name': plan.preparedBy,
         PositionTitle_6: plan.preparedByPosition,
         DateTime_6: preparedStamp(plan),
@@ -190,8 +215,14 @@ function ics203(plan: IapPlan, ctx: IapContext): FilledForm {
         if (n === 2 || n === 3) return `DivisionGroup  Identifier ${n}`;
         return `DivisionGroup Identifier ${n}`;
     };
-    // §5 rows are DIVISIONS and their supervisors — not segments/resources.
-    plan.divisions.slice(0, 15).forEach((d, i) => {
+    // §7 Branch blocks: the director's name in the block's first column.
+    plan.org.branchDirectors.slice(0, ICS203_BRANCH_BLOCKS).forEach((name, b) => {
+        text[`Branch Director ${b * 2 + 1}`] = name;
+    });
+    // §7 rows are DIVISIONS and their supervisors — not segments/resources —
+    // each under its Branch's block of five rows.
+    ics203DivisionRows(plan.divisions).forEach((d, i) => {
+        if (!d) return;
         text[identField(i + 1)] = d.name;
         text[`DivisionGroup Name ${i + 1}`] = d.supervisor;
     });
@@ -312,6 +343,19 @@ function ics207(plan: IapPlan, ctx: IapContext): FilledForm {
             'Planning Section Chief_3': plan.org.planningChief,
             'Logistics Section Chief_2': plan.org.logisticsChief,
             'FinanceAdmin Section Chief': plan.org.financeChief,
+            ...Object.fromEntries(ics207OperationsBoxes(plan).map((box, i) => [`undefined_${27 + i}`, box])),
+            'Resources Unit Ldr': plan.org.resourcesUnit,
+            'Situation Unit Ldr': plan.org.situationUnit,
+            'Documentation Unit Ldr': plan.org.documentationUnit,
+            'Demobilization Unit Ldr': plan.org.demobilizationUnit,
+            'Support Branch Dir': plan.org.supportBranchDirector,
+            'Supply Unit Ldr': plan.org.supplyUnit,
+            'Facilities Unit Ldr': plan.org.facilitiesUnit,
+            'Ground Spt Unit Ldr': plan.org.groundSupportUnit,
+            'Service Branch Dir': plan.org.serviceBranchDirector,
+            'Comms Unit Ldr': plan.org.communicationsUnit,
+            'Medical Unit Ldr': plan.org.medicalUnit,
+            'Food Unit Ldr': plan.org.foodUnit,
             '4 Prepared by Name_2': plan.preparedBy,
             PositionTitle_9: plan.preparedByPosition,
             DateTime_11: preparedStamp(plan),

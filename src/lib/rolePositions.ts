@@ -6,7 +6,7 @@ import {
     type RescueGroupLabel,
 } from '../data/rescueManagementPositions.ts';
 import type { D4HMember } from './d4hTypes.ts';
-import type { PendingPaletteDrop, RoleCategory } from './hastyTeamTree.ts';
+import { newRoleNode, type HastyTreeNode, type PendingPaletteDrop, type RoleCategory } from './hastyTeamTree.ts';
 import { formatPersonNameFirstLast } from './personName.ts';
 
 export interface SingleRoleSlotConfig {
@@ -211,3 +211,25 @@ export function asMultipleSlot(slot: RoleSlotConfig): MultipleRoleSlotConfig {
 }
 
 export type { RoleCategory };
+
+function icsTemplateNode(key: string, children: HastyTreeNode[] = []): HastyTreeNode {
+    const pos = INCIDENT_COMMAND_POSITIONS.find((p) => p.key === key);
+    if (!pos) throw new Error(`Unknown ICS position: ${key}`);
+    const node = newRoleNode('incident-command', pos.key, pos.title, '');
+    node.children = children;
+    return node;
+}
+
+/**
+ * Starting org chart for a new incident (#82): the initial-response ICS
+ * boxes, with no names yet. Incident Commander over Safety Officer,
+ * Operations and Planning; resource teams go under Operations as they are
+ * created.
+ */
+export function icsTemplateTree(): HastyTreeNode {
+    return icsTemplateNode('ic', [
+        icsTemplateNode('so'),
+        icsTemplateNode('ops'),
+        icsTemplateNode('plan'),
+    ]);
+}

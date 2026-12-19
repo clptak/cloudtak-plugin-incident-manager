@@ -177,7 +177,8 @@
                 >
                 <div class='ms-auto d-flex gap-2'>
                     <button
-                        class='btn btn-primary btn-sm'
+                        class='btn btn-sm'
+                        :class='dataSyncBtn("mgmt")'
                         :disabled='busy || !dirty'
                         @click='onSave'
                     >
@@ -272,7 +273,8 @@
                     />
                 </TablerIconButton>
                 <button
-                    class='btn btn-primary btn-sm ms-auto'
+                    class='btn btn-sm ms-auto'
+                    :class='dataSyncBtn("mgmt")'
                     :disabled='busy || !dirty'
                     @click='onSave'
                 >
@@ -308,6 +310,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import { computed, onActivated, onMounted, ref, watch } from 'vue';
 import { TablerBorder, TablerIconButton } from '@tak-ps/vue-tabler';
 import { IconCircleArrowLeft } from '@tabler/icons-vue';

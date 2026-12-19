@@ -3,15 +3,15 @@ import type { PDFFont, PDFPage } from '../vendor/pdf-lib.esm.min.js';
 import templateUrl from '../assets/ics-234-template.pdf?url';
 import {
     MAX_OBJECTIVES,
-    formatStrategiesForPdf,
-    formatTacticsForPdf,
-    rowHasContent,
+    ics234MatrixRows,
+    type Ics234MatrixRow,
     type ObjectiveRow,
 } from './incidentPost.ts';
 import { formatDatetimeForPdf } from './ics234Datetime.ts';
 import { toPdfWinAnsiText } from './pdfWinAnsiText.ts';
 import { localDateString } from './localTime.ts';
 import { loadTemplateBytes as readTemplate } from './templateLoader.ts';
+import { EditableFields } from './pdfFormFields.ts';
 
 export interface Ics234Header {
     incidentName: string;
@@ -25,6 +25,8 @@ export interface Ics234Header {
 }
 
 export const ICS234_MISSION_FILENAME = 'ICS-234.pdf';
+/** PDF form field name for the header's Incident Name box. */
+export const ICS234_INCIDENT_NAME_FIELD = 'Incident Name';
 
 const TEMPLATE_FORM_PAGE_INDEX = 1;
 const PAGE_W = 612;
@@ -256,34 +258,92 @@ function whiteOut(page: PDFPage): void {
     }
 }
 
+/** Matrix rows on one form page. */
+export const ICS234_ROWS_PER_PAGE = LAYOUT.matrix.rows.length;
+
+/** Pages the ICS 234-CG needs for its matrix rows (always at least one). */
+export function ics234PageCount(rowCount: number): number {
+    return Math.max(1, Math.ceil(rowCount / ICS234_ROWS_PER_PAGE));
+}
+
+/**
+ * Places a value as flat text or, when editable, as a fillable field. The
+ * Incident Name is always a field (#78); with `editable` every box is (#79),
+ * empty matrix rows included. Header and footer fields are linked, so one
+ * edit changes every page.
+ */
+class Ics234Writer {
+    private readonly page: PDFPage;
+    private readonly font: PDFFont;
+    private readonly fields: EditableFields;
+    private readonly editable: boolean;
+
+    constructor(page: PDFPage, font: PDFFont, fields: EditableFields, editable: boolean) {
+        this.page = page;
+        this.font = font;
+        this.fields = fields;
+        this.editable = editable;
+    }
+
+    line(name: string, text: string, rect: Rect, alwaysField = false): void {
+        if (!this.editable && !alwaysField) {
+            drawSingleLine(this.page, this.font, text, rect);
+            return;
+        }
+        // Centred where drawSingleLine puts its text, clear of the box label.
+        // The field pads its text by 2pt, so x + 1 lines up with drawn text.
+        this.fields.add(name, this.page, {
+            x: rect.x + 1,
+            y: rect.y + (rect.h - FONT_SIZE) / 2 - 3.3,
+            w: rect.w - 2,
+            h: 13,
+        }, text, { size: FONT_SIZE, link: true });
+    }
+
+    cell(name: string, text: string, rect: Rect): void {
+        if (!this.editable) {
+            drawWrappedCell(this.page, this.font, text, rect);
+            return;
+        }
+        this.fields.add(name, this.page, {
+            x: rect.x + 1,
+            y: rect.y + 1,
+            w: rect.w - 2,
+            h: rect.h - 2,
+        }, text, { size: FONT_SIZE, multiline: true });
+    }
+}
+
 function drawFormContent(
+    writer: Ics234Writer,
     page: PDFPage,
     font: PDFFont,
     header: Ics234Header,
-    rows: ObjectiveRow[],
-    visibleCount: number,
+    pageRows: Ics234MatrixRow[],
+    firstRowNumber: number,
     pageNum: number,
     pageCount: number,
+    editable: boolean,
 ): void {
-    drawSingleLine(page, font, header.incidentName, LAYOUT.header.incidentName);
-    drawSingleLine(page, font, header.incidentLocation, LAYOUT.header.incidentLocation);
-    drawSingleLine(page, font, formatDatetimeForPdf(header.operationalPeriodFrom), LAYOUT.header.periodFrom);
-    drawSingleLine(page, font, formatDatetimeForPdf(header.operationalPeriodTo), LAYOUT.header.periodTo);
+    writer.line(ICS234_INCIDENT_NAME_FIELD, header.incidentName, LAYOUT.header.incidentName, true);
+    writer.line('Incident Location', header.incidentLocation, LAYOUT.header.incidentLocation);
+    writer.line('Operational Period From', formatDatetimeForPdf(header.operationalPeriodFrom), LAYOUT.header.periodFrom);
+    writer.line('Operational Period To', formatDatetimeForPdf(header.operationalPeriodTo), LAYOUT.header.periodTo);
 
-    const rowLimit = Math.min(visibleCount, MAX_OBJECTIVES);
-    for (let i = 0; i < rowLimit; i++) {
-        const row = rows[i];
-        if (!rowHasContent(row)) continue;
+    const slots = editable ? ICS234_ROWS_PER_PAGE : pageRows.length;
+    for (let i = 0; i < slots; i++) {
+        const row = pageRows[i] ?? { objective: '', strategy: '', tactics: '' };
         const rects = matrixRowRect(i);
-        drawWrappedCell(page, font, row.objective.trim(), rects.objective);
-        drawWrappedCell(page, font, formatStrategiesForPdf(row.strategies), rects.strategy);
-        drawWrappedCell(page, font, formatTacticsForPdf(row.strategies), rects.tactic);
+        const n = firstRowNumber + i;
+        writer.cell(`Objective ${n}`, row.objective, rects.objective);
+        writer.cell(`Strategy ${n}`, row.strategy, rects.strategy);
+        writer.cell(`Tactics ${n}`, row.tactics, rects.tactic);
     }
 
-    drawSingleLine(page, font, header.preparedByName, LAYOUT.footer.name);
-    drawSingleLine(page, font, header.preparedByTitle, LAYOUT.footer.title);
-    drawSingleLine(page, font, header.preparedBySignature, LAYOUT.footer.signature);
-    drawSingleLine(page, font, formatDatetimeForPdf(header.preparedByDateTime), LAYOUT.footer.dateTime);
+    writer.line('Prepared By Name', header.preparedByName, LAYOUT.footer.name);
+    writer.line('Prepared By Position/Title', header.preparedByTitle, LAYOUT.footer.title);
+    writer.line('Prepared By Signature', header.preparedBySignature, LAYOUT.footer.signature);
+    writer.line('Prepared By Date/Time', formatDatetimeForPdf(header.preparedByDateTime), LAYOUT.footer.dateTime);
 
     page.drawText(`Page ${pageNum} of ${pageCount}`, {
         x: LAYOUT.pageNumber.x,
@@ -293,39 +353,46 @@ function drawFormContent(
     });
 }
 
-async function buildFormPage(
-    templateDoc: PDFDocument,
-    outDoc: PDFDocument,
-    font: PDFFont,
-    header: Ics234Header,
-    rows: ObjectiveRow[],
-    visibleCount: number,
-    pageNum: number,
-    pageCount: number,
-): Promise<void> {
-    const [templatePage] = await outDoc.copyPages(templateDoc, [TEMPLATE_FORM_PAGE_INDEX]);
-    const embedded = await outDoc.embedPage(templatePage);
-    const page = outDoc.addPage([PAGE_W, PAGE_H]);
-    page.drawPage(embedded, { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
-    whiteOut(page);
-    drawGridLines(page);
-    drawFormContent(page, font, header, rows, visibleCount, pageNum, pageCount);
-}
-
-/** Fill the ICS 234-CG form page (template page 2 only) with 9pt text. */
+/**
+ * Fill the ICS 234-CG form page (template page 2), one matrix row per
+ * strategy, continuing onto more pages past eight rows (#80).
+ */
 export async function buildIcs234Pdf(
     rows: ObjectiveRow[],
     header: Ics234Header,
     visibleCount = MAX_OBJECTIVES,
+    opts: { editable?: boolean } = {},
 ): Promise<Uint8Array> {
     const templateBytes = await loadTemplateBytes();
     const templateDoc = await PDFDocument.load(templateBytes);
     const outDoc = await PDFDocument.create();
     const font = await outDoc.embedFont(StandardFonts.Helvetica);
+    const fields = new EditableFields(outDoc, font);
+    const editable = opts.editable ?? false;
 
-    // Single form page for up to MAX_OBJECTIVES rows; extend here if paginating later.
-    const pageCount = 1;
-    await buildFormPage(templateDoc, outDoc, font, header, rows, visibleCount, 1, pageCount);
+    const matrixRows = ics234MatrixRows(rows, visibleCount);
+    const pageCount = ics234PageCount(matrixRows.length);
+    for (let p = 0; p < pageCount; p++) {
+        const start = p * ICS234_ROWS_PER_PAGE;
+        const [templatePage] = await outDoc.copyPages(templateDoc, [TEMPLATE_FORM_PAGE_INDEX]);
+        const embedded = await outDoc.embedPage(templatePage);
+        const page = outDoc.addPage([PAGE_W, PAGE_H]);
+        page.drawPage(embedded, { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
+        whiteOut(page);
+        drawGridLines(page);
+        drawFormContent(
+            new Ics234Writer(page, font, fields, editable),
+            page,
+            font,
+            header,
+            matrixRows.slice(start, start + ICS234_ROWS_PER_PAGE),
+            start + 1,
+            p + 1,
+            pageCount,
+            editable,
+        );
+    }
+    fields.finish();
 
     return outDoc.save();
 }

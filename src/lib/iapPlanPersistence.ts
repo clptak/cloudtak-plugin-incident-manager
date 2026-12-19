@@ -12,7 +12,14 @@ import type { ActiveMission } from '../composables/useIncident.ts';
 import type { OpPeriodRegistryEntry } from '../domain/entities.ts';
 import { loadSchemaSubscription, schemaMissionToken } from './incidentSubscription.ts';
 import { loadMissionSchema, saveMissionSchema, type MissionSchema } from './missionSchema.ts';
-import type { IapInputs } from './iapData.ts';
+import { loadIapInputs, type IapInputs } from './iapData.ts';
+import {
+    applyChartToIapPlan,
+    closingIapPlan,
+    iapOrgFromChart,
+    iapOrgFromSources,
+    iapOrgFromValue,
+} from './iapOrgChart.ts';
 import { priorPlanFor } from '../domain/iap.ts';
 import { countsInSearchMath, workAssignmentText } from '../domain/assignmentKind.ts';
 import { blankMedical, copyMedical, medicalFromValue, type IapMedical } from './iapMedical.ts';
@@ -85,6 +92,8 @@ export interface IapDivision {
     id: string;
     name: string;
     supervisor: string;
+    /** Index into `org.branchDirectors`: the ICS 203 Branch block this row sits in. */
+    branch?: number;
 }
 
 /** ICS-220 §10 aircraft table row. */
@@ -120,7 +129,27 @@ export interface IapOrg {
     planningChief: string;
     logisticsChief: string;
     financeChief: string;
+    /** ICS 203 §7 Branch blocks, in order (three on the form). */
+    branchDirectors: string[];
+    airOpsBranchDirector: string;
+    resourcesUnit: string;
+    situationUnit: string;
+    documentationUnit: string;
+    demobilizationUnit: string;
+    supportBranchDirector: string;
+    supplyUnit: string;
+    facilitiesUnit: string;
+    groundSupportUnit: string;
+    serviceBranchDirector: string;
+    communicationsUnit: string;
+    medicalUnit: string;
+    foodUnit: string;
 }
+
+/** The IapOrg fields that hold one name. */
+export type IapOrgNameField = Exclude<keyof IapOrg, 'branchDirectors'>;
+
+
 
 // The Medical Plan (ICS 206) and its optional rows live in iapMedical.ts (#65).
 export type { IapMedical } from './iapMedical.ts';
@@ -220,6 +249,9 @@ function sanitizeDivisions(raw: unknown): IapDivision[] {
             id: str(rec.id) || `div-${i}`,
             name: str(rec.name),
             supervisor: str(rec.supervisor),
+            ...(typeof rec.branch === 'number' && Number.isInteger(rec.branch) && rec.branch >= 0
+                ? { branch: rec.branch }
+                : {}),
         };
     });
 }
@@ -279,7 +311,6 @@ function sanitizeAssignments(raw: unknown): IapAssignmentPlan[] {
 export function iapPlanFromValue(raw: unknown, opNumber: number): IapPlan | null {
     if (!raw || typeof raw !== 'object') return null;
     const rec = raw as Record<string, unknown>;
-    const org = (rec.org && typeof rec.org === 'object' ? rec.org : {}) as Record<string, unknown>;
     const uas = (rec.uas && typeof rec.uas === 'object' ? rec.uas : {}) as Record<string, unknown>;
     const safety = str(rec.siteSafetyRequired);
     return {
@@ -294,17 +325,7 @@ export function iapPlanFromValue(raw: unknown, opNumber: number): IapPlan | null
         situationalAwareness: str(rec.situationalAwareness),
         siteSafetyRequired: safety === 'yes' || safety === 'no' ? safety : '',
         siteSafetyLocation: str(rec.siteSafetyLocation),
-        org: {
-            incidentCommander: str(org.incidentCommander),
-            deputy: str(org.deputy),
-            safetyOfficer: str(org.safetyOfficer),
-            publicInformationOfficer: str(org.publicInformationOfficer),
-            liaisonOfficer: str(org.liaisonOfficer),
-            operationsChief: str(org.operationsChief),
-            planningChief: str(org.planningChief),
-            logisticsChief: str(org.logisticsChief),
-            financeChief: str(org.financeChief),
-        },
+        org: iapOrgFromValue(rec.org),
         divisions: sanitizeDivisions(rec.divisions),
         assignments: sanitizeAssignments(rec.assignments),
         comms: sanitizeComms(rec.comms),
@@ -348,7 +369,7 @@ function plansFromSchema(schema: MissionSchema): Record<string, unknown> {
  */
 export function prefillIapPlan(input: IapInputs, previous?: IapPlan | null): IapPlan {
     const f = input.form201;
-    return {
+    const base: IapPlan = {
         opNumber: input.op.opNumber,
         dateFrom: input.dateFrom || previous?.dateFrom || '',
         timeFrom: input.timeFrom || previous?.timeFrom || '',
@@ -362,17 +383,7 @@ export function prefillIapPlan(input: IapInputs, previous?: IapPlan | null): Iap
         situationalAwareness: f.weatherSummary || previous?.situationalAwareness || '',
         siteSafetyRequired: previous?.siteSafetyRequired ?? '',
         siteSafetyLocation: previous?.siteSafetyLocation ?? '',
-        org: {
-            incidentCommander: f.incidentCommanders || previous?.org.incidentCommander || '',
-            deputy: previous?.org.deputy ?? '',
-            safetyOfficer: f.safetyOfficer || previous?.org.safetyOfficer || '',
-            publicInformationOfficer: f.publicInformationOfficer || previous?.org.publicInformationOfficer || '',
-            liaisonOfficer: f.liaisonOfficer || previous?.org.liaisonOfficer || '',
-            operationsChief: f.operationsSectionChief || previous?.org.operationsChief || '',
-            planningChief: f.planningSectionChief || previous?.org.planningChief || '',
-            logisticsChief: f.logisticsSectionChief || previous?.org.logisticsChief || '',
-            financeChief: f.financeSectionChief || previous?.org.financeChief || '',
-        },
+        org: iapOrgFromSources(f, previous?.org),
         // Divisions carry forward; a default "A" appears so ICS-203 has a row
         // to populate even before the IMT structures the incident.
         divisions: previous?.divisions?.length
@@ -381,13 +392,7 @@ export function prefillIapPlan(input: IapInputs, previous?: IapPlan | null): Iap
         commsSpecialInstructions: previous?.commsSpecialInstructions ?? '',
         commsList: previous?.commsList?.length
             ? previous.commsList.map((r) => ({ ...r }))
-            : [
-                { position: 'Incident Commander', name: f.incidentCommanders, contact: '' },
-                { position: 'Safety Officer', name: f.safetyOfficer, contact: '' },
-                { position: 'Operations Section Chief', name: f.operationsSectionChief, contact: '' },
-                { position: 'Planning Section Chief', name: f.planningSectionChief, contact: '' },
-                { position: 'Logistics Section Chief', name: f.logisticsSectionChief, contact: '' },
-            ].filter((r) => r.name.trim()),
+            : [],
         includeForms: previous?.includeForms
             ? { ...previous.includeForms }
             : { ics207: false, ics209: false, ics205a: false },
@@ -452,6 +457,18 @@ export function prefillIapPlan(input: IapInputs, previous?: IapPlan | null): Iap
                     .map((r) => r.resourceIdentifier),
         },
     };
+    // The Personnel chart replaces the ICS 201 and previous OP's names (#83).
+    const plan = input.orgChart ? applyChartToIapPlan(base, iapOrgFromChart(input.orgChart)) : base;
+    if (!plan.commsList.length) {
+        plan.commsList = [
+            { position: 'Incident Commander', name: plan.org.incidentCommander, contact: '' },
+            { position: 'Safety Officer', name: plan.org.safetyOfficer, contact: '' },
+            { position: 'Operations Section Chief', name: plan.org.operationsChief, contact: '' },
+            { position: 'Planning Section Chief', name: plan.org.planningChief, contact: '' },
+            { position: 'Logistics Section Chief', name: plan.org.logisticsChief, contact: '' },
+        ].filter((r) => r.name.trim());
+    }
+    return plan;
 }
 
 /** Load the saved plan for an OP (null when never saved). */
@@ -495,4 +512,22 @@ export async function saveIapPlan(mission: ActiveMission, plan: IapPlan): Promis
         legacyLogId: loaded.legacyLogId,
         missionToken: schemaMissionToken(sub, mission),
     });
+}
+
+/**
+ * Save the OP's IAP with the org chart's current names, just before the OP
+ * closes (#85). A closed OP no longer follows the chart, so this is the
+ * record of who held each position when the OP ended.
+ */
+export async function snapshotIapPlanAtClose(
+    mission: ActiveMission,
+    op: OpPeriodRegistryEntry,
+    registry: OpPeriodRegistryEntry[],
+): Promise<void> {
+    const inputs = await loadIapInputs(mission, op);
+    const saved = await loadIapPlan(mission, op.opNumber);
+    const chart = inputs.orgChart ? iapOrgFromChart(inputs.orgChart) : null;
+    const previous = saved ? null : await loadPreviousIapPlan(mission, op.opNumber, registry);
+    const plan = closingIapPlan(saved, chart, () => prefillIapPlan(inputs, previous));
+    await saveIapPlan(mission, plan);
 }

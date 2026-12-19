@@ -816,7 +816,8 @@
                                 </button>
                                 <button
                                     type='button'
-                                    class='btn btn-sm btn-outline btn-purple'
+                                    class='btn btn-sm'
+                                    :class='dataSyncBtn("mgmt", true)'
                                     :disabled='pdfBusy || !activeMission?.mgmt'
                                     :title='activeMission?.mgmt ? "" : "Needs a MGMT DataSync"'
                                     @click='uploadIcs204a(d)'
@@ -1620,6 +1621,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import { computed, nextTick, onActivated, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import { useIncidentChanges } from '../../../composables/useIncidentChanges.ts';
 import { OP_LIST_PREFIXES, touchesPrefixes } from '../../../lib/screenKeys.ts';
@@ -1652,7 +1654,7 @@ import {
     type Ics204aMapItem,
     type Ics204aPickTarget,
 } from '../../../lib/ics204a.ts';
-import { loadIapPlan, type IapAssignmentPlan } from '../../../lib/iapPlanPersistence.ts';
+import { loadIapPlan, snapshotIapPlanAtClose, type IapAssignmentPlan } from '../../../lib/iapPlanPersistence.ts';
 import { currentOpPeriod, isFieldActive, nextOpNumber, planningOpPeriod } from '../../../domain/registry.ts';
 import {
     attachTrackFile,
@@ -2570,6 +2572,13 @@ async function onCloseOp(op: OpPeriodRegistryEntry): Promise<void> {
     busy.value = true;
     error.value = ''; notice.value = '';
     try {
+        // Record the org chart in this OP's IAP before it stops following the chart (#85).
+        let iapNote = ' IAP names saved from the Personnel chart.';
+        try {
+            await snapshotIapPlanAtClose(mission, op, registry.value);
+        } catch (err) {
+            iapNote = ` Could not save the IAP's names from the Personnel chart: ${err instanceof Error ? err.message : String(err)}`;
+        }
         let retain = await missionChannels(mission.mgmt.guid);
         if (!retain.length) retain = op.channels.length ? [op.channels[0]] : [];
         const closed = await closeOperationalPeriod(
@@ -2578,7 +2587,7 @@ async function onCloseOp(op: OpPeriodRegistryEntry): Promise<void> {
             { retainChannels: retain },
         );
         const eventNote = await opEventNote(mission, op, { end: true });
-        notice.value = `Closed ${closed.name}; field channels removed.${eventNote}`;
+        notice.value = `Closed ${closed.name}; field channels removed.${eventNote}${iapNote}`;
         confirmOp.value = null;
         if (workingOpGuid.value === op.guid) workingOpGuid.value = null;
         await refresh();

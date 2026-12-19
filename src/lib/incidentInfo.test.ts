@@ -4,6 +4,7 @@ import {
     applyParsedCadToForm,
     blankIncidentInfoForm,
     createMissionFieldsFromCfs,
+    ics234IncidentName,
     parseCfsHeaderFields,
     readCfsFields,
 } from './incidentInfo.ts';
@@ -115,4 +116,13 @@ test('text laid out without one-label-per-line still uses the older patterns', (
     const h = parseCfsHeaderFields('Notes: Event ID\nA26046123\n Dispatched\n16:06:20  10/18/26');
     assert.equal(h.activityNumber, 'A26046123');
     assert.equal(h.assignmentDateTime, '2026-10-18T16:06');
+});
+
+test('ICS 234 Incident Name prefers Incident Name, then Report Number, then Activity Number', () => {
+    const f = { incidentName: 'Smith Search', incidentId: 'R-1', eventId: 'A-2' };
+    assert.equal(ics234IncidentName(f), 'Smith Search');
+    assert.equal(ics234IncidentName({ ...f, incidentName: '  ' }), 'R-1');
+    assert.equal(ics234IncidentName({ ...f, incidentName: '', incidentId: ' ' }), 'A-2');
+    assert.equal(ics234IncidentName({ incidentName: ' ', incidentId: '', eventId: '' }), '');
+    assert.equal(ics234IncidentName({ incidentName: ' Smith ', incidentId: '', eventId: '' }), 'Smith');
 });

@@ -3,10 +3,10 @@
         <span>Sends to</span>
         <span
             class='badge'
-            :class='isMgmt ? "bg-purple-lt" : "bg-azure-lt"'
+            :class='dataSyncBadge(isMgmt ? "mgmt" : "field")'
             :title='isMgmt ? "The sworn-only planning DataSync" : "The incident DataSync field teams see"'
         >
-            {{ isMgmt ? 'MGMT (planning)' : 'Field' }}
+            {{ DATASYNC_LABEL[isMgmt ? 'mgmt' : 'field'] }}
         </span>
         <strong>{{ destination.name }}</strong>
         <span
@@ -22,6 +22,7 @@
 import { computed } from 'vue';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import { schemaMission } from '../lib/incidentSubscription.ts';
+import { DATASYNC_LABEL, dataSyncBadge } from '../lib/dataSyncStyle.ts';
 
 /**
  * Shows which DataSync a pane's "Send / Add to DataSync" actions write to.

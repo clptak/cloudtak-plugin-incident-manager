@@ -83,14 +83,16 @@
         </p>
         <div class='d-flex flex-wrap align-items-center gap-2'>
             <button
-                class='btn btn-primary btn-sm'
+                class='btn btn-sm'
+                :class='dataSyncBtn("mgmt")'
                 :disabled='saving || savingSchema || !filledRowCount'
                 @click='onSaveSchema'
             >
                 {{ savingSchema ? 'Saving…' : 'Save to MGMT DataSync' }}
             </button>
             <button
-                class='btn btn-outline-secondary btn-sm'
+                class='btn btn-sm'
+                :class='dataSyncBtn("mgmt", true)'
                 :disabled='saving || savingSchema || (!filledRowCount && !pendingDeletions)'
                 @click='onSave'
             >
@@ -228,7 +230,20 @@
                 </div>
             </div>
 
-            <div class='mt-3 d-flex flex-wrap gap-2'>
+            <label
+                class='form-check mt-3 mb-0'
+                title='Untick for a locked PDF that prints the same everywhere.'
+            >
+                <input
+                    v-model='editableFields'
+                    type='checkbox'
+                    class='form-check-input'
+                >
+                <span class='form-check-label small'>
+                    Editable fields (correct the PDF in any PDF reader, blank rows included)
+                </span>
+            </label>
+            <div class='mt-2 d-flex flex-wrap gap-2'>
                 <button
                     type='button'
                     class='btn btn-outline-primary btn-sm'
@@ -239,7 +254,8 @@
                 </button>
                 <button
                     type='button'
-                    class='btn btn-outline-primary btn-sm'
+                    class='btn btn-sm'
+                    :class='dataSyncBtn("mgmt", true)'
                     :disabled='uploading || !filledRowCount'
                     @click='onAddPdfToDataSync'
                 >
@@ -319,11 +335,14 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import DataSyncDestination from '../../DataSyncDestination.vue';
 import { ref, computed, reactive, onMounted, watch } from 'vue';
 import { IconChevronDown } from '@tabler/icons-vue';
 import { TablerBorder, TablerInput, TablerEnum, TablerInlineAlert } from '@tak-ps/vue-tabler';
-import { loadSchemaSubscription, schemaMission } from '../../../lib/incidentSubscription.ts';
+import { listAllIncidentLogs, loadSchemaSubscription, schemaMission } from '../../../lib/incidentSubscription.ts';
+import { loadMissionSchema, resolveIncidentInfoForm } from '../../../lib/missionSchema.ts';
+import { ics234IncidentName } from '../../../lib/incidentInfo.ts';
 import { timelineLog } from '../../../lib/eventTimeline.ts';
 import { saveIncidentPostToMission } from '../../../lib/incidentPostPersistence.ts';
 import { useIncident } from '../../../composables/useIncident.ts';
@@ -335,6 +354,7 @@ import {
 } from '../../../lib/ics234Pdf.ts';
 import { defaultIcs234DatetimeFields } from '../../../lib/ics234Datetime.ts';
 import { resolveMissionIppLocation } from '../../../lib/missionIpp.ts';
+import { useStoredFlag } from '../../../composables/useStoredFlag.ts';
 import { downloadPdfBytes, uploadMissionFile } from '../../../lib/missionUpload.ts';
 import {
     MAX_OBJECTIVES,
@@ -413,7 +433,13 @@ async function refreshPdfHeader(): Promise<void> {
         return;
     }
 
-    pdfHeader.incidentName = mission.name;
+    try {
+        const { schema } = await loadMissionSchema(await loadSchemaSubscription(mission));
+        const logs = await listAllIncidentLogs(mission);
+        pdfHeader.incidentName = ics234IncidentName(resolveIncidentInfoForm(schema, logs));
+    } catch {
+        pdfHeader.incidentName = '';
+    }
     try {
         pdfHeader.incidentLocation = await resolveMissionIppLocation(mission.guid, mission.token);
     } catch {
@@ -764,8 +790,12 @@ async function save(): Promise<void> {
     }
 }
 
+const editableFields = useStoredFlag('incident-manager:ics234-editable');
+
 async function generatePdfBytes(): Promise<Uint8Array> {
-    return buildIcs234Pdf(rows.value, { ...pdfHeader }, visibleCount.value);
+    return buildIcs234Pdf(rows.value, { ...pdfHeader }, visibleCount.value, {
+        editable: editableFields.value,
+    });
 }
 
 async function downloadPdf(): Promise<void> {
