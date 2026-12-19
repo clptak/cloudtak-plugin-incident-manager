@@ -888,6 +888,18 @@ async function loadIcs201OrgFromTree(
     }
 }
 
+/** §9 officer and chief boxes, each filled from the org chart role of the same name. */
+const ICS201_ORG_ROLE_FIELDS = [
+    'incidentCommanders',
+    'liaisonOfficer',
+    'safetyOfficer',
+    'publicInformationOfficer',
+    'planningSectionChief',
+    'operationsSectionChief',
+    'financeSectionChief',
+    'logisticsSectionChief',
+] as const;
+
 export interface LoadedIcs201 {
     form: Ics201Form;
     sources: Ics201Sources;
@@ -1042,8 +1054,10 @@ export async function loadIcs201FromMission(
             ? saved.form.initialPlanningPoint
             : '';
         form.initialPlanningPoint = ippAfterSavedForm(savedIpp, ipp?.text ?? '');
-        if (!form.incidentCommanders.trim() && orgChart.incidentCommanders) {
-            form.incidentCommanders = orgChart.incidentCommanders;
+        // A box left blank on the saved form still takes the org chart's name (#82).
+        for (const field of ICS201_ORG_ROLE_FIELDS) {
+            const fromChart = orgChart[field];
+            if (!form[field].trim() && fromChart) form[field] = fromChart;
         }
         if (!form.organizationNotes.trim() && orgChart.organizationNotes) {
             form.organizationNotes = orgChart.organizationNotes;
