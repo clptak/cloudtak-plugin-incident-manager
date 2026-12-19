@@ -28,6 +28,15 @@
                 </button>
                 <button
                     type='button'
+                    class='btn btn-outline-secondary btn-sm'
+                    :disabled='hasCanvas || loadingOrgChart'
+                    title='Put the ICS boxes (Incident Commander, Safety Officer, Operations, Planning) on an empty chart'
+                    @click='startFromIcsTemplate'
+                >
+                    Start from ICS template
+                </button>
+                <button
+                    type='button'
                     class='btn btn-outline-danger btn-sm'
                     :disabled='!hasCanvas'
                     @click='clearCanvas'
@@ -434,7 +443,40 @@
                                         </button>
                                     </div>
                                     <div
-                                        v-if='node.description'
+                                        v-if='isNameableRole(node)'
+                                        class='d-flex flex-column gap-1'
+                                        draggable='false'
+                                        @dragstart.stop.prevent
+                                    >
+                                        <select
+                                            class='form-select form-select-sm'
+                                            :aria-label='`Member for ${node.title}`'
+                                            :value='node.d4hMemberId ?? ""'
+                                            @change='onBoxMemberChange(node, ($event.target as HTMLSelectElement).value)'
+                                        >
+                                            <option value=''>
+                                                {{ memberPlaceholder }}
+                                            </option>
+                                            <option
+                                                v-for='m in configurationMembers'
+                                                :key='m.id'
+                                                :value='m.id'
+                                            >
+                                                {{ m.name }}
+                                            </option>
+                                        </select>
+                                        <input
+                                            class='form-control form-control-sm'
+                                            type='text'
+                                            placeholder='Or type name'
+                                            autocomplete='off'
+                                            :aria-label='`Name for ${node.title}`'
+                                            :value='node.d4hMemberId ? "" : (node.assigneeName ?? "")'
+                                            @input='onBoxNameInput(node, ($event.target as HTMLInputElement).value)'
+                                        >
+                                    </div>
+                                    <div
+                                        v-else-if='node.description'
                                         class='text-muted'
                                         style='font-size: 0.72rem;'
                                     >
@@ -482,6 +524,7 @@ import {
     filterRescueGroupLabels,
     filterRescuePositions,
     fixedRescueLabelDrop,
+    icsTemplateTree,
     rolePositionDropFromSlot,
     rolePositionPreview as buildRolePositionPreview,
     type RoleSlotConfig,
@@ -492,6 +535,7 @@ import {
     deleteNodeFromTree,
     extractNodeById,
     treeHasContent,
+    type AssignmentNodeSelf,
     type HastyTreeNode,
     type PendingPaletteDrop,
 } from '../../lib/hastyTeamTree.ts';
@@ -534,6 +578,8 @@ const emptyPersonnelDescription = computed(() => (useD4hPersonnel.value
 ));
 
 let saveOrgChartTimer: ReturnType<typeof setTimeout> | null = null;
+/** The template was put on an empty chart while loading; save it once loading ends. */
+let seedPendingSave = false;
 let saveOrgChartGeneration = 0;
 
 const hasCanvas = computed(() => treeHasContent(teamTree.value));
@@ -708,6 +754,35 @@ function removeNode(nodeId: string): void {
     }
 }
 
+/** The canvas hands a box's live data, typed loosely, to the block slot. */
+type CanvasBlock = { id: string };
+
+/** ICS boxes take a name on the canvas itself (#82); rescue labels do not. */
+function isNameableRole(block: CanvasBlock): boolean {
+    const node = block as AssignmentNodeSelf;
+    return node.type === 'role' && node.roleCategory === 'incident-command';
+}
+
+function onBoxMemberChange(block: CanvasBlock, value: string): void {
+    const node = block as AssignmentNodeSelf;
+    const member = value ? configurationMembers.value.find((m) => String(m.id) === value) : undefined;
+    node.d4hMemberId = member?.id;
+    node.assigneeName = member ? formatPersonNameFirstLast(member.name) : undefined;
+    node.description = node.assigneeName ?? '';
+}
+
+function onBoxNameInput(block: CanvasBlock, value: string): void {
+    const node = block as AssignmentNodeSelf;
+    node.d4hMemberId = undefined;
+    node.assigneeName = value.trim() ? value : undefined;
+    node.description = value.trim();
+}
+
+function startFromIcsTemplate(): void {
+    if (hasCanvas.value) return;
+    teamTree.value = icsTemplateTree();
+}
+
 function clearCanvas(): void {
     if (!hasCanvas.value) return;
     if (!window.confirm('Clear the entire assignment chart? This cannot be undone.')) return;
@@ -735,8 +810,11 @@ async function loadPersistedOrgChart(): Promise<void> {
     persistStatus.value = 'Loading chart…';
     try {
         const loaded = await loadOrgChartFromMission(activeMission.value);
-        teamTree.value = loaded.tree;
+        // An incident with no chart starts from the ICS boxes (#82).
+        const seeded = !treeHasContent(loaded.tree);
+        teamTree.value = seeded ? icsTemplateTree() : loaded.tree;
         orgChartSchemaHash.value = loaded.contentHash;
+        if (seeded) seedPendingSave = true;
         persistStatus.value = loaded.migratedFromLog
             ? 'Chart moved into mission_schema.json'
             : (loaded.contentHash || treeHasContent(loaded.tree))
@@ -748,6 +826,10 @@ async function loadPersistedOrgChart(): Promise<void> {
         syncStatus.value = `Could not load saved org chart: ${err instanceof Error ? err.message : String(err)}`;
     } finally {
         loadingOrgChart.value = false;
+        if (seedPendingSave) {
+            seedPendingSave = false;
+            scheduleOrgChartSave();
+        }
     }
 }
 
