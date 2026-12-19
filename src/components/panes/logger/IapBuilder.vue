@@ -377,9 +377,17 @@
                         no longer follow the Personnel org chart.
                     </template>
                     <template v-else>
-                        Names come from the Personnel org chart: each named box there
-                        replaces the name here when the IAP opens. Once the OP is
-                        debriefing or closed, its saved IAP keeps these names.
+                        Set these positions on the Personnel org chart: each named box
+                        there replaces the name here when the IAP opens, and closing
+                        the OP saves them with its IAP.
+                        <button
+                            type='button'
+                            class='btn btn-link btn-sm p-0 align-baseline'
+                            title='Open the Personnel org chart to name the ICS positions'
+                            @click='selectKey("organization")'
+                        >
+                            Open Personnel
+                        </button>
                     </template>
                 </p>
                 <div class='row g-2'>
@@ -1336,7 +1344,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: [] }>();
 
-const { activeMission } = useIncident();
+const { activeMission, selectKey } = useIncident();
 
 const plan = ref<IapPlan | null>(null);
 const ctx = ref<IapContext>({
