@@ -352,6 +352,7 @@ import {
     type IrBriefingForm,
 } from '../../../lib/irBriefing.ts';
 import { fetchWeatherSummary } from '../../../lib/irBriefingWeather.ts';
+import { resolveWeatherSummary } from '../../../lib/weatherSummary.ts';
 import {
     buildSarBriefingPdf,
     defaultSarBriefingFilename,
@@ -415,15 +416,14 @@ const subjectRows: Array<{ key: keyof IrBriefingForm['subjects'][number]; label:
     { key: 'experience', label: 'Experience' },
 ];
 
-async function loadWeatherIfNeeded(preserveExisting: boolean): Promise<void> {
+/** Fill an empty Weather Summary; never replace text already there (#76). */
+async function loadWeather(): Promise<void> {
     const coords = weatherLatLng();
     if (!coords) return;
-    if (preserveExisting && form.weatherSummary.trim()) return;
-    try {
-        form.weatherSummary = await fetchWeatherSummary(coords.lng, coords.lat);
-    } catch {
-        if (!preserveExisting) form.weatherSummary = '';
-    }
+    form.weatherSummary = await resolveWeatherSummary(
+        form.weatherSummary,
+        () => fetchWeatherSummary(coords.lng, coords.lat),
+    );
 }
 
 async function loadAll(preserveBriefingFields = false): Promise<void> {
@@ -480,7 +480,7 @@ async function loadAll(preserveBriefingFields = false): Promise<void> {
             }
         }
 
-        await loadWeatherIfNeeded(preserveBriefingFields);
+        await loadWeather();
     } catch (err) {
         statusError.value = true;
         status.value = err instanceof Error ? err.message : String(err);

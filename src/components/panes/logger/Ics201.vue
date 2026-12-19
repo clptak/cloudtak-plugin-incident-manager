@@ -94,7 +94,16 @@
                     v-model='form.weatherSummary'
                     label='Weather Summary'
                     :rows='4'
+                    description='Filled from the forecast only when empty. Saved text is kept; use Update weather to replace it.'
                 />
+                <button
+                    type='button'
+                    class='btn btn-outline-light btn-sm mt-1'
+                    :disabled='loading || updatingWeather'
+                    @click='onUpdateWeather'
+                >
+                    {{ updatingWeather ? 'Updating…' : 'Update weather' }}
+                </button>
             </div>
             <div class='row g-2'>
                 <div class='col-md-4'>
@@ -747,6 +756,7 @@ import {
 } from '../../../lib/ics201.ts';
 import { parseCoordinates } from '../../../lib/coords.ts';
 import { fetchWeatherSummary } from '../../../lib/irBriefingWeather.ts';
+import { resolveWeatherSummary } from '../../../lib/weatherSummary.ts';
 import {
     buildIcs201Pdf,
     defaultIcs201Filename,
@@ -867,14 +877,40 @@ const visibleResources = computed(() => {
     return form.resources.slice(0, Math.max(last + 2, 4));
 });
 
-async function loadWeatherIfNeeded(preserveExisting: boolean): Promise<void> {
+/** Fill an empty Weather Summary; `force` replaces saved text (#76). */
+async function loadWeather(force = false): Promise<boolean> {
     const coords = weatherLatLng();
-    if (!coords) return;
-    if (preserveExisting && form.weatherSummary.trim()) return;
+    if (!coords) return false;
+    const before = form.weatherSummary;
+    form.weatherSummary = await resolveWeatherSummary(
+        before,
+        () => fetchWeatherSummary(coords.lng, coords.lat),
+        force,
+    );
+    return form.weatherSummary !== before;
+}
+
+const updatingWeather = ref(false);
+
+async function onUpdateWeather(): Promise<void> {
+    if (!weatherLatLng()) {
+        statusError.value = true;
+        status.value = 'No IPP location to fetch weather for.';
+        return;
+    }
+    if (form.weatherSummary.trim() && !window.confirm(
+        'Replace the saved Weather Summary with the current forecast? '
+        + 'The saved text is the weather recorded for this incident.',
+    )) return;
+    updatingWeather.value = true;
     try {
-        form.weatherSummary = await fetchWeatherSummary(coords.lng, coords.lat);
-    } catch {
-        if (!preserveExisting) form.weatherSummary = '';
+        const changed = await loadWeather(true);
+        statusError.value = !changed;
+        status.value = changed
+            ? 'Weather Summary updated from the current forecast. Save to keep it.'
+            : 'Could not fetch the current forecast; Weather Summary unchanged.';
+    } finally {
+        updatingWeather.value = false;
     }
 }
 
@@ -981,7 +1017,7 @@ async function loadAll(preserveUserFields = false): Promise<void> {
         ensureActionRowCapacity(form);
         syncObjectivesSnapshot(form);
 
-        await loadWeatherIfNeeded(preserveUserFields);
+        await loadWeather();
     } catch (err) {
         statusError.value = true;
         status.value = err instanceof Error ? err.message : String(err);
