@@ -571,6 +571,12 @@
                                 >
                                     {{ r }}
                                 </option>
+                                <option
+                                    v-if='row.team && !opResourceOptions.includes(row.team)'
+                                    :value='row.team'
+                                >
+                                    {{ row.team }}
+                                </option>
                             </select>
                             <input
                                 v-else
@@ -629,7 +635,7 @@
                         v-if='!opResourceOptions.length'
                         class='form-text'
                     >
-                        No resources assigned to OP{{ currentOp.opNumber }} — set OP in Resources to pick from a list.
+                        No resources are on OP{{ currentOp.opNumber }} yet. Add one to pick it from a list here.
                     </div>
                     <div class='d-flex flex-wrap gap-2 mt-2'>
                         <button
@@ -637,6 +643,13 @@
                             @click='addAssignRow'
                         >
                             + Add assignment
+                        </button>
+                        <button
+                            type='button'
+                            class='btn btn-outline-secondary btn-sm'
+                            @click='goToResources'
+                        >
+                            Add resource for OP{{ currentOp.opNumber }}…
                         </button>
                         <button
                             class='btn btn-primary btn-sm'
@@ -1607,7 +1620,7 @@
 </template>
 
 <script setup lang='ts'>
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import { useIncidentChanges } from '../../../composables/useIncidentChanges.ts';
 import { OP_LIST_PREFIXES, touchesPrefixes } from '../../../lib/screenKeys.ts';
 import { IconAlertTriangle, IconChevronDown, IconChevronRight, IconFileTypePdf, IconRoute, IconTrash } from '@tabler/icons-vue';
@@ -1681,7 +1694,7 @@ import {
 } from '../../../lib/trackLogPersistence.ts';
 import { addClueToMission, CLUE_AUTHENTICITY_OPTIONS } from '../../../lib/cluePersistence.ts';
 import IapBuilder from './IapBuilder.vue';
-import { createDebriefStore } from '../../../lib/debriefPersistence.ts';
+import { createDebriefStore, debriefsFromSchema } from '../../../lib/debriefPersistence.ts';
 import { flyToFeature } from '../../../lib/flyToFeature.ts';
 import { areaSqMi, formatSqMi } from '../../../lib/geometryArea.ts';
 import { loadSchemaSubscription, schemaMission } from '../../../lib/incidentSubscription.ts';
@@ -1692,13 +1705,14 @@ import { deletePolygonFromMission, pushPolygonToMission } from '../../../lib/mis
 import { carveSegmentRemainder } from '../../../lib/segmentSplit.ts';
 import {
     createAssignmentStore,
+    opAssignmentsFromSchema,
     createOpFeaturePublisher,
     createSegmentGeometrySource,
     listAssignableFeatures,
     publishIppToOp,
     type AssignableFeature,
 } from '../../../lib/opAssignmentPersistence.ts';
-import { loadResourceAssignmentsFromMission } from '../../../lib/resourceAssignmentPersistence.ts';
+import { resourceAssignmentsFromSchema } from '../../../lib/resourceAssignmentPersistence.ts';
 import { isActiveResource, type ResourceAssignment } from '../../../lib/resourceAssignments.ts';
 import { loadMissionSchema } from '../../../lib/missionSchema.ts';
 import {
@@ -1711,17 +1725,18 @@ import {
     type MissionTemplateItem,
 } from '../../../lib/missionTemplates.ts';
 import { createOpPeriodGateway } from '../../../lib/opPeriodGateway.ts';
-import { pendingOpAssign, pendingOpDebrief, type PendingOpAssign } from '../../../lib/pendingOpAssign.ts';
+import { pendingOpAssign, pendingOpDebrief, pendingResourcesOp, type PendingOpAssign } from '../../../lib/pendingOpAssign.ts';
 import { createRegistryStore } from '../../../lib/registryPersistence.ts';
 import { attachOpToIncidentEvent, endFieldEvent, startFieldEvent } from '../../../lib/coreEvents.ts';
 import { segmentsFromSchema, type SegmentMap } from '../../../lib/segmentsPersistence.ts';
+import { registryFromSchemaValue } from '../../../domain/registry.ts';
 import { drawnSegmentUids, UNDRAWN_EXPLAINER } from '../../../lib/declaredSegments.ts';
 import { letterScaleClass, letterScaleLegendClass } from '../../../lib/letterScale.ts';
 import { localDateTimeLabel } from '../../../lib/localTime.ts';
 import '../../letterScale.css';
 import { loadSubscription } from '../../../lib/offline.ts';
 
-const { activeMission, isSearchIncident } = useIncident();
+const { activeMission, isSearchIncident, selectKeyGuarded } = useIncident();
 const { searchOpTemplateId } = usePluginSettings();
 
 // ── Search vs. non-search ───────────────────────────────────────────────────
@@ -2309,17 +2324,15 @@ async function refresh(): Promise<void> {
     loadingRegistry.value = true;
     error.value = '';
     try {
-        const store = createRegistryStore(mission);
-        registry.value = await store.load();
+        await loadLists(mission);
 
-        const sub = await loadSchemaSubscription(mission);
-        const { schema } = await loadMissionSchema(sub);
-        segments.value = segmentsFromSchema(schema);
-        debriefs.value = await createDebriefStore(mission).load();
-        assignments.value = await createAssignmentStore(mission).load();
-        resources.value = (await loadResourceAssignmentsFromMission(mission)).assignments;
-        const pending = takePendingOpAssign();
-        const pendingDebrief = takePendingOpDebrief();
+        // Take any hand-off now (#71): channels, overlay and subscribers below are slow.
+        const debriefOp = activeOp.value ?? currentOp.value ?? registry.value[registry.value.length - 1];
+        // Debriefs belong to the OP the field worked, not the one being planned.
+        if (debriefOp) debriefForm.opNumber = debriefOp.opNumber;
+        loadingRegistry.value = false;
+        applyHandOffs();
+        dropHandOffs();
 
         if (!opChannels.value.length) {
             opChannels.value = await missionChannels(mission.guid);
@@ -2328,16 +2341,10 @@ async function refresh(): Promise<void> {
         if (!currentOp.value) await loadMissionTemplates();
 
         if (currentOp.value) {
-            // Debriefs belong to the OP the field worked, not the one being planned.
-            debriefForm.opNumber = (activeOp.value ?? currentOp.value).opNumber;
             await ensureOpOverlay(currentOp.value);
             await refreshSubscribers();
-        } else if (registry.value.length) {
-            debriefForm.opNumber = registry.value[registry.value.length - 1].opNumber;
         }
         await reopenRememberedIap();
-        if (pending) fillPendingTeam(pending.team);
-        if (pendingDebrief) startAssignmentDebrief(pendingDebrief);
     } catch (err) {
         error.value = err instanceof Error ? err.message : String(err);
     } finally {
@@ -2352,9 +2359,9 @@ async function refresh(): Promise<void> {
 function takePendingOpAssign(): PendingOpAssign | null {
     const p = pendingOpAssign.value;
     if (!p) return null;
-    pendingOpAssign.value = null;
     const op = registry.value.find((e) => e.opNumber === p.opNumber && e.status !== 'closed');
     if (!op) return null;
+    pendingOpAssign.value = null;
     workingOpGuid.value = op.guid;
     return p;
 }
@@ -2363,16 +2370,32 @@ function takePendingOpAssign(): PendingOpAssign | null {
 function takePendingOpDebrief(): OpAssignment | null {
     const p = pendingOpDebrief.value;
     if (!p) return null;
-    pendingOpDebrief.value = null;
     const team = p.team.toLowerCase();
-    return assignments.value.find((a) => (p.assignmentId
+    const found = assignments.value.find((a) => (p.assignmentId
         ? a.id === p.assignmentId
-        : a.opNumber === p.opNumber && a.segmentUid === p.segmentUid && (a.team ?? '').trim().toLowerCase() === team))
-        ?? null;
+        : a.opNumber === p.opNumber && a.segmentUid === p.segmentUid && (a.team ?? '').trim().toLowerCase() === team));
+    if (found) pendingOpDebrief.value = null;
+    return found ?? null;
+}
+
+/** Act on whatever the Resources board left for this screen (#6, #71). */
+function applyHandOffs(): boolean {
+    const pending = takePendingOpAssign();
+    if (pending) fillPendingTeam(pending.team);
+    const debrief = takePendingOpDebrief();
+    if (debrief) startAssignmentDebrief(debrief);
+    return !!debrief;
+}
+
+/** After the lists are current, a hand-off that still does not fit is discarded. */
+function dropHandOffs(): void {
+    pendingOpAssign.value = null;
+    pendingOpDebrief.value = null;
 }
 
 function fillPendingTeam(team: string): void {
-    const empty = assignRows.value.find((r) => !r.segmentUid && !r.team.trim());
+    // A row already waiting for a team (segment picked or not) takes it.
+    const empty = assignRows.value.find((r) => !r.team.trim());
     if (empty) empty.team = team;
     else assignRows.value.push({ ...blankAssignRow(), team });
     void nextTick(() => {
@@ -2385,19 +2408,28 @@ function fillPendingTeam(team: string): void {
  * after another manager changed them. Leaves the forms, notices and errors
  * alone, so nothing being typed is lost.
  */
+/**
+ * Every list on this screen lives in the one mission schema, so read it once:
+ * a read per list made the hand-off from Resources visibly slow (#71).
+ */
+async function loadLists(mission: ActiveMission): Promise<void> {
+    const sub = await loadSchemaSubscription(mission);
+    const { schema } = await loadMissionSchema(sub);
+    registry.value = registryFromSchemaValue(schema.tak_missions);
+    segments.value = segmentsFromSchema(schema);
+    debriefs.value = debriefsFromSchema(schema);
+    assignments.value = opAssignmentsFromSchema(schema);
+    resources.value = resourceAssignmentsFromSchema(schema);
+}
+
 let listReload: Promise<void> | null = null;
 async function reloadLists(): Promise<void> {
     const mission = activeMission.value;
-    if (!mission?.mgmt || listReload) return;
+    if (listReload) return listReload;
+    if (!mission?.mgmt) return;
     listReload = (async () => {
         try {
-            registry.value = await createRegistryStore(mission).load();
-            const sub = await loadSchemaSubscription(mission);
-            const { schema } = await loadMissionSchema(sub);
-            segments.value = segmentsFromSchema(schema);
-            debriefs.value = await createDebriefStore(mission).load();
-            assignments.value = await createAssignmentStore(mission).load();
-            resources.value = (await loadResourceAssignmentsFromMission(mission)).assignments;
+            await loadLists(mission);
         } catch {
             // Background refresh: the next change or a manual refresh retries.
         } finally {
@@ -3463,5 +3495,39 @@ async function onDetachTrack(record: DebriefRecord, uid: string): Promise<void> 
 }
 
 onMounted(refresh);
+
+// Kept alive after typing (#54), this screen is not rebuilt on return: reload
+// the lists (a resource may have just been added) and take any hand-off (#71).
+let wasAway = false;
+onDeactivated(() => { wasAway = true; });
+onActivated(() => {
+    if (!wasAway) return;
+    wasAway = false;
+    void resume();
+});
+
+async function resume(): Promise<void> {
+    const before = currentOp.value?.guid;
+    // Fill from the lists already on screen so there is no wait, then reload.
+    let debriefTaken = applyHandOffs();
+    await reloadLists();
+    // Anything the old lists could not satisfy.
+    debriefTaken = applyHandOffs() || debriefTaken;
+    dropHandOffs();
+    const op = currentOp.value;
+    if (op && op.guid !== before) {
+        // Not over a debrief just handed off: it chose its own OP.
+        if (!debriefTaken) debriefForm.opNumber = (activeOp.value ?? op).opNumber;
+        await ensureOpOverlay(op);
+        await refreshSubscribers();
+    }
+}
+
+/** Over to Resources & Assignments with this screen's OP selected (#71). */
+function goToResources(): void {
+    if (!currentOp.value) return;
+    pendingResourcesOp.value = currentOp.value.opNumber;
+    selectKeyGuarded('resources');
+}
 watch(() => activeMission.value?.guid, refresh);
 </script>
