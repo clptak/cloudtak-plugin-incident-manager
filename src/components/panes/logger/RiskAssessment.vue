@@ -430,7 +430,8 @@
                 <div class='d-flex align-items-center gap-2'>
                     <button
                         type='button'
-                        class='btn btn-primary btn-sm'
+                        class='btn btn-sm'
+                        :class='dataSyncBtn("mgmt")'
                         :disabled='!garCanSave || busy'
                         @click='onGarSaveClick(false)'
                     >
@@ -438,7 +439,8 @@
                     </button>
                     <button
                         type='button'
-                        class='btn btn-outline-secondary btn-sm'
+                        class='btn btn-sm'
+                        :class='dataSyncBtn("field", true)'
                         :disabled='!garCanSave || busy'
                         @click='onGarSaveClick(true)'
                     >
@@ -639,7 +641,8 @@
                 <div class='d-flex align-items-center gap-2'>
                     <button
                         type='button'
-                        class='btn btn-primary btn-sm'
+                        class='btn btn-sm'
+                        :class='dataSyncBtn("mgmt")'
                         :disabled='!compCanSave || busy'
                         @click='onCompSave(false)'
                     >
@@ -647,7 +650,8 @@
                     </button>
                     <button
                         type='button'
-                        class='btn btn-outline-secondary btn-sm'
+                        class='btn btn-sm'
+                        :class='dataSyncBtn("field", true)'
                         :disabled='!compCanSave || busy'
                         @click='onCompSave(true)'
                     >
@@ -844,7 +848,8 @@
                 <div class='d-flex align-items-center gap-2'>
                     <button
                         type='button'
-                        class='btn btn-primary btn-sm'
+                        class='btn btn-sm'
+                        :class='dataSyncBtn("mgmt")'
                         :disabled='!speCanSave || busy'
                         @click='onSpeSave(false)'
                     >
@@ -852,7 +857,8 @@
                     </button>
                     <button
                         type='button'
-                        class='btn btn-outline-secondary btn-sm'
+                        class='btn btn-sm'
+                        :class='dataSyncBtn("field", true)'
                         :disabled='!speCanSave || busy'
                         @click='onSpeSave(true)'
                     >
@@ -949,6 +955,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import { IconChevronDown } from '@tabler/icons-vue';
 import { computed, reactive, ref, watch } from 'vue';
 import {

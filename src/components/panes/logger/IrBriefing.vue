@@ -311,7 +311,8 @@
                 </button>
                 <button
                     type='button'
-                    class='btn btn-outline-primary btn-sm'
+                    class='btn btn-sm'
+                    :class='dataSyncBtn("field", true)'
                     :disabled='uploading'
                     @click='onAddPdfToDataSync'
                 >
@@ -327,7 +328,8 @@
                 </button>
                 <button
                     type='button'
-                    class='btn btn-outline-secondary btn-sm'
+                    class='btn btn-sm'
+                    :class='dataSyncBtn("field", true)'
                     :disabled='uploadingNew'
                     @click='onAddPdfNewToDataSync'
                 >
@@ -339,6 +341,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import DataSyncDestination from '../../DataSyncDestination.vue';
 import { ref, reactive, onMounted, watch } from 'vue';
 import { IconChevronDown } from '@tabler/icons-vue';

@@ -83,14 +83,16 @@
         </p>
         <div class='d-flex flex-wrap align-items-center gap-2'>
             <button
-                class='btn btn-primary btn-sm'
+                class='btn btn-sm'
+                :class='dataSyncBtn("mgmt")'
                 :disabled='saving || savingSchema || !filledRowCount'
                 @click='onSaveSchema'
             >
                 {{ savingSchema ? 'Saving…' : 'Save to MGMT DataSync' }}
             </button>
             <button
-                class='btn btn-outline-secondary btn-sm'
+                class='btn btn-sm'
+                :class='dataSyncBtn("mgmt", true)'
                 :disabled='saving || savingSchema || (!filledRowCount && !pendingDeletions)'
                 @click='onSave'
             >
@@ -252,7 +254,8 @@
                 </button>
                 <button
                     type='button'
-                    class='btn btn-outline-primary btn-sm'
+                    class='btn btn-sm'
+                    :class='dataSyncBtn("mgmt", true)'
                     :disabled='uploading || !filledRowCount'
                     @click='onAddPdfToDataSync'
                 >
@@ -332,6 +335,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import DataSyncDestination from '../../DataSyncDestination.vue';
 import { ref, computed, reactive, onMounted, watch } from 'vue';
 import { IconChevronDown } from '@tabler/icons-vue';

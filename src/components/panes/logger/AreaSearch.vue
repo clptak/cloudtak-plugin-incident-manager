@@ -816,7 +816,8 @@
                                 </button>
                                 <button
                                     type='button'
-                                    class='btn btn-sm btn-outline btn-purple'
+                                    class='btn btn-sm'
+                                    :class='dataSyncBtn("mgmt", true)'
                                     :disabled='pdfBusy || !activeMission?.mgmt'
                                     :title='activeMission?.mgmt ? "" : "Needs a MGMT DataSync"'
                                     @click='uploadIcs204a(d)'
@@ -1620,6 +1621,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import { computed, nextTick, onActivated, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import { useIncidentChanges } from '../../../composables/useIncidentChanges.ts';
 import { OP_LIST_PREFIXES, touchesPrefixes } from '../../../lib/screenKeys.ts';

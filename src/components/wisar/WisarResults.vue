@@ -69,38 +69,18 @@
                 >
                     {{ previewOn ? 'Hide map preview' : 'Show map preview' }}
                 </button>
-                <div
-                    class='btn-group btn-group-sm'
-                    role='group'
-                    aria-label='Send to'
-                >
-                    <button
-                        type='button'
-                        class='btn'
-                        :class='target === "active" ? "btn-primary" : "btn-outline-secondary"'
-                        title='The incident DataSync field teams see'
-                        @click='target = "active"'
-                    >
-                        Active DataSync
-                    </button>
-                    <button
-                        type='button'
-                        class='btn'
-                        :class='target === "mgmt" ? "btn-primary" : "btn-outline-secondary"'
-                        :disabled='!activeMission?.mgmt'
-                        :title='activeMission?.mgmt ? "The sworn-only planning DataSync" : "This incident has no MGMT DataSync"'
-                        @click='target = "mgmt"'
-                    >
-                        MGMT (planning)
-                    </button>
-                </div>
+                <DataSyncTargetToggle
+                    v-model='side'
+                    :mgmt-available='!!activeMission?.mgmt'
+                />
                 <button
                     type='button'
-                    class='btn btn-sm btn-primary'
+                    class='btn btn-sm'
+                    :class='dataSyncBtn(side)'
                     :disabled='!selected.size || adding || !activeMission'
                     @click='addToDataSync'
                 >
-                    {{ adding ? 'Adding…' : `Add ${selected.size} to DataSync` }}
+                    {{ adding ? 'Adding…' : `Add ${selected.size} to ${DATASYNC_LABEL[side]} DataSync` }}
                 </button>
             </div>
             <div
@@ -215,6 +195,8 @@ import {
     type DataSyncTarget,
 } from '../../lib/wisarResults.ts';
 import type { ContourCollection, Job, OutputName, Overlay } from '../../lib/wisar.ts';
+import DataSyncTargetToggle from '../DataSyncTargetToggle.vue';
+import { DATASYNC_LABEL, dataSyncBtn, type DataSyncSide } from '../../lib/dataSyncStyle.ts';
 
 const props = defineProps<{
     /** A succeeded Travel Time or TARR job. */
@@ -347,7 +329,15 @@ async function toggleOverlay(o: Overlay): Promise<void> {
 }
 /** Contours checked for preview and DataSync (all, after each run). */
 const selected = ref<Set<string>>(new Set());
-const target = ref<DataSyncTarget>('active');
+// MGMT by default when the incident has one (#77); FIELD is the active DataSync.
+const target = ref<DataSyncTarget>(activeMission.value?.mgmt ? 'mgmt' : 'active');
+watch(() => !!activeMission.value?.mgmt, (hasMgmt) => {
+    target.value = hasMgmt ? 'mgmt' : 'active';
+});
+const side = computed<DataSyncSide>({
+    get: () => (target.value === 'mgmt' ? 'mgmt' : 'field'),
+    set: (v) => { target.value = v === 'mgmt' ? 'mgmt' : 'active'; },
+});
 const adding = ref(false);
 const addStatus = ref('');
 const addError = ref(false);

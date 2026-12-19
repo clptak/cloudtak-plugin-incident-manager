@@ -135,14 +135,16 @@
 
             <div class='mt-3 d-flex flex-wrap gap-2'>
                 <button
-                    class='btn btn-primary btn-sm'
+                    class='btn btn-sm'
+                    :class='dataSyncBtn("mgmt")'
                     :disabled='saving || posting || !valid || !activeMission || loading'
                     @click='onSave'
                 >
                     {{ saving ? 'Saving…' : 'Save to MGMT DataSync' }}
                 </button>
                 <button
-                    class='btn btn-outline-secondary btn-sm'
+                    class='btn btn-sm'
+                    :class='dataSyncBtn("mgmt", true)'
                     :disabled='posting || saving || !valid || !activeMission || loading'
                     @click='onSend'
                 >
@@ -299,7 +301,8 @@
                         </button>
                         <button
                             type='button'
-                            class='btn btn-outline-primary btn-sm'
+                            class='btn btn-sm'
+                            :class='dataSyncBtn("mgmt", true)'
                             :disabled='uploading || !valid || !activeMission || loading'
                             @click='onAddPdfToDataSync'
                         >
@@ -313,6 +316,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import DataSyncDestination from '../../DataSyncDestination.vue';
 import ScaleChoice from '../../ScaleChoice.vue';
 import { reactive, ref, computed, watch, onMounted, onUnmounted } from 'vue';

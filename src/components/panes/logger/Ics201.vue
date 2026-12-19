@@ -578,7 +578,8 @@
             </button>
             <button
                 type='button'
-                class='btn btn-outline-primary btn-sm'
+                class='btn btn-sm'
+                :class='dataSyncBtn("mgmt", true)'
                 :disabled='saving'
                 @click='onSaveToMission'
             >
@@ -716,7 +717,8 @@
                 </button>
                 <button
                     type='button'
-                    class='btn btn-outline-primary btn-sm'
+                    class='btn btn-sm'
+                    :class='dataSyncBtn("mgmt", true)'
                     :disabled='uploading'
                     @click='onAddPdfToDataSync'
                 >
@@ -728,6 +730,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import DataSyncDestination from '../../DataSyncDestination.vue';
 import { useStoredFlag } from '../../../composables/useStoredFlag.ts';
 import { clearFrame, savedFrame, startMapFraming } from '../../../lib/mapFrame.ts';

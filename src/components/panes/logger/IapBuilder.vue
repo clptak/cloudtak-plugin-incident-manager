@@ -107,7 +107,8 @@
                         @change='onTemplateChosen'
                     >
                     <button
-                        class='btn btn-primary btn-sm'
+                        class='btn btn-sm'
+                        :class='dataSyncBtn("mgmt")'
                         :disabled='busy'
                         @click='onSave'
                     >
@@ -1233,6 +1234,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { TablerBorder, TablerInlineAlert, TablerInput } from '@tak-ps/vue-tabler';
 import { useIncident } from '../../../composables/useIncident.ts';

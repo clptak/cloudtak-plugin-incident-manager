@@ -190,14 +190,16 @@
 
             <div class='d-flex flex-wrap gap-2 mt-3'>
                 <button
-                    class='btn btn-primary btn-sm'
+                    class='btn btn-sm'
+                    :class='dataSyncBtn("mgmt")'
                     :disabled='savingIncident || sendingIncident || demaInvalid'
                     @click='onSaveIncidentInfo'
                 >
                     {{ savingIncident ? 'Saving…' : 'Save to MGMT Only' }}
                 </button>
                 <button
-                    class='btn btn-outline-secondary btn-sm'
+                    class='btn btn-sm'
+                    :class='dataSyncBtn("field", true)'
                     :disabled='sendingIncident || savingIncident || demaInvalid'
                     @click='onSendIncidentInfo'
                 >
@@ -248,14 +250,16 @@
                             <template v-if='rows.length'>
                                 <button
                                     type='button'
-                                    class='btn btn-sm btn-outline btn-azure'
+                                    class='btn btn-sm'
+                                    :class='dataSyncBtn("field", true)'
                                     @click='setAllDests("field")'
                                 >
                                     All FIELD
                                 </button>
                                 <button
                                     type='button'
-                                    class='btn btn-sm btn-outline btn-purple'
+                                    class='btn btn-sm'
+                                    :class='dataSyncBtn("mgmt", true)'
                                     :disabled='!activeMission?.mgmt'
                                     @click='setAllDests("mgmt")'
                                 >
@@ -313,7 +317,7 @@
                                     <button
                                         type='button'
                                         class='btn'
-                                        :class='dests[i] === "field" ? "btn-azure" : "btn-outline btn-azure"'
+                                        :class='dataSyncBtn("field", dests[i] !== "field")'
                                         :aria-pressed='dests[i] === "field"'
                                         @click='pickDest(i, "field")'
                                     >
@@ -322,7 +326,7 @@
                                     <button
                                         type='button'
                                         class='btn'
-                                        :class='dests[i] === "mgmt" ? "btn-purple" : "btn-outline btn-purple"'
+                                        :class='dataSyncBtn("mgmt", dests[i] !== "mgmt")'
                                         :aria-pressed='dests[i] === "mgmt"'
                                         :disabled='!activeMission?.mgmt'
                                         @click='pickDest(i, "mgmt")'
@@ -394,6 +398,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import { ref, computed, reactive, watch, onMounted } from 'vue';
 import { syncIncidentEventIds } from '../../../lib/coreEvents.ts';
 import IncidentEventCard from '../../IncidentEventCard.vue';

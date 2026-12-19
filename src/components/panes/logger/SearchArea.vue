@@ -393,7 +393,8 @@
                     {{ theoreticalBlockReason }}
                 </div>
                 <button
-                    class='btn btn-primary btn-sm mt-2'
+                    class='btn btn-sm mt-2'
+                    :class='dataSyncBtn("mgmt")'
                     :disabled='!canPushTheoretical || pushing'
                     :title='theoreticalBlockReason'
                     @click='onPushTheoretical'
@@ -523,7 +524,8 @@
                 </div>
 
                 <button
-                    class='btn btn-primary btn-sm mt-3'
+                    class='btn btn-sm mt-3'
+                    :class='dataSyncBtn("mgmt")'
                     :disabled='!canPushLpb || pushing'
                     @click='onPushLpb'
                 >
@@ -642,7 +644,8 @@
                         </div>
 
                         <button
-                            class='btn btn-primary btn-sm d-block'
+                            class='btn btn-sm d-block'
+                            :class='dataSyncBtn("mgmt")'
                             :disabled='!canPushCustomLpb || pushing'
                             @click='onPushCustomLpb'
                         >
@@ -765,7 +768,8 @@
                     No polygons in the active DataSync.
                 </div>
                 <button
-                    class='btn btn-primary btn-sm mt-2'
+                    class='btn btn-sm mt-2'
+                    :class='dataSyncBtn("mgmt")'
                     :disabled='!canAddSubjective || pushing'
                     @click='onAddSubjective'
                 >
@@ -886,7 +890,8 @@
                     No polygons in the active DataSync.
                 </div>
                 <button
-                    class='btn btn-primary btn-sm mt-2'
+                    class='btn btn-sm mt-2'
+                    :class='dataSyncBtn("mgmt")'
                     :disabled='!canAddDeductive || pushing'
                     @click='onAddDeductive'
                 >
@@ -1131,6 +1136,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import { ref, computed, reactive, watch, onMounted } from 'vue';
 import { IconPlus, IconX, IconChevronDown, IconLock, IconMapPin, IconEye } from '@tabler/icons-vue';
 import ChoiceToggle, { type ChoiceToggleOption } from '../../ChoiceToggle.vue';

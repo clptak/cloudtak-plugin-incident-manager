@@ -19,7 +19,8 @@
             <div class='ms-auto d-flex flex-wrap gap-2 align-items-center'>
                 <button
                     type='button'
-                    class='btn btn-outline-success btn-sm'
+                    class='btn btn-sm'
+                    :class='dataSyncBtn("field", true)'
                     :disabled='!hasCanvas || syncingOrgChart'
                     @click='onSyncOrgChart'
                 >
@@ -450,6 +451,7 @@
 </template>
 
 <script setup lang='ts'>
+import { dataSyncBtn } from '../../lib/dataSyncStyle.ts';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { HastyTeam } from '../../vendor/vue-hasty-team/index.ts';
 import { IconLifebuoy, IconShield, IconTag, IconUser, IconUsers, IconX } from '@tabler/icons-vue';
