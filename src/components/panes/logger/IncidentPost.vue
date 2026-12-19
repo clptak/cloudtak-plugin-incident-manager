@@ -228,7 +228,20 @@
                 </div>
             </div>
 
-            <div class='mt-3 d-flex flex-wrap gap-2'>
+            <label
+                class='form-check mt-3 mb-0'
+                title='Untick for a locked PDF that prints the same everywhere.'
+            >
+                <input
+                    v-model='editableFields'
+                    type='checkbox'
+                    class='form-check-input'
+                >
+                <span class='form-check-label small'>
+                    Editable fields (correct the PDF in any PDF reader, blank rows included)
+                </span>
+            </label>
+            <div class='mt-2 d-flex flex-wrap gap-2'>
                 <button
                     type='button'
                     class='btn btn-outline-primary btn-sm'
@@ -337,6 +350,7 @@ import {
 } from '../../../lib/ics234Pdf.ts';
 import { defaultIcs234DatetimeFields } from '../../../lib/ics234Datetime.ts';
 import { resolveMissionIppLocation } from '../../../lib/missionIpp.ts';
+import { useStoredFlag } from '../../../composables/useStoredFlag.ts';
 import { downloadPdfBytes, uploadMissionFile } from '../../../lib/missionUpload.ts';
 import {
     MAX_OBJECTIVES,
@@ -772,8 +786,12 @@ async function save(): Promise<void> {
     }
 }
 
+const editableFields = useStoredFlag('incident-manager:ics234-editable');
+
 async function generatePdfBytes(): Promise<Uint8Array> {
-    return buildIcs234Pdf(rows.value, { ...pdfHeader }, visibleCount.value);
+    return buildIcs234Pdf(rows.value, { ...pdfHeader }, visibleCount.value, {
+        editable: editableFields.value,
+    });
 }
 
 async function downloadPdf(): Promise<void> {
