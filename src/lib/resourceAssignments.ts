@@ -15,6 +15,8 @@ export interface ResourceAssignment {
     timeArrived: string;
     /** When it was demobilized (datetime-local); set with the Demobilized status (#37). */
     timeDemobilized?: string;
+    /** When the resource was cancelled (#72). */
+    timeCancelled?: string;
     /** Mission CoT uuid for assignment linkage (DataSync log entryUid). */
     assignmentUid?: string;
     assignmentCallsign?: string;
@@ -46,6 +48,21 @@ export function isActiveResource(a: ResourceAssignment): boolean {
  */
 export function demobTimeFor(status: ResourceAssignmentStatus, current: string | undefined, now: string): string {
     if (status !== 'demobilized') return '';
+    return current?.trim() || now;
+}
+
+/**
+ * Need means not ordered yet, so it carries no order time (#72). Any other
+ * status keeps the time it has, else is stamped `now`.
+ */
+export function orderedTimeFor(status: ResourceAssignmentStatus, current: string | undefined, now: string): string {
+    if (status === 'need') return '';
+    return current?.trim() || now;
+}
+
+/** As demobTimeFor, for Cancelled (#72). */
+export function cancelTimeFor(status: ResourceAssignmentStatus, current: string | undefined, now: string): string {
+    if (status !== 'cancelled') return '';
     return current?.trim() || now;
 }
 
@@ -119,6 +136,7 @@ export function blankResourceAssignmentForm(): Omit<ResourceAssignment, 'id'> {
         status: 'requested',
         timeArrived: '',
         timeDemobilized: '',
+        timeCancelled: '',
         opNumber: null,
     };
 }
@@ -142,6 +160,7 @@ export function resourceAssignmentToSchemaRecord(a: ResourceAssignment): Resourc
         status: normalizeStatus(a.status),
         timeArrived: a.timeArrived.trim(),
         timeDemobilized: a.timeDemobilized?.trim() || undefined,
+        timeCancelled: a.timeCancelled?.trim() || undefined,
         assignmentUid,
         assignmentCallsign: assignmentUid ? assignmentCallsign : undefined,
         opNumber: normalizeOpNumber(a.opNumber),
@@ -194,6 +213,7 @@ export function normalizeResourceAssignment(raw: unknown): ResourceAssignment | 
         status: normalizeStatus(r.status),
         timeArrived: String(r.timeArrived ?? r.resource_arrived_dtg ?? '').trim(),
         timeDemobilized: String(r.timeDemobilized ?? '').trim() || undefined,
+        timeCancelled: String(r.timeCancelled ?? '').trim() || undefined,
         assignmentUid: String(r.assignmentUid ?? '').trim() || undefined,
         assignmentCallsign: String(r.assignmentCallsign ?? '').trim() || undefined,
         opNumber: normalizeOpNumber(r.opNumber),

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+    cancelTimeFor,
     demobTimeFor,
     normalizeResourceAssignment,
+    orderedTimeFor,
     resourceAssignmentToSchemaRecord,
 } from './resourceAssignments.ts';
 import { blankWorkAssignmentForm, stampPhaseTime, workAssignmentState, type WorkAssignment } from './workAssignments.ts';
@@ -48,4 +50,21 @@ test('demobilization time round-trips through the schema record', () => {
     assert.equal(resourceAssignmentToSchemaRecord(r!).timeDemobilized, '2026-11-15T09:00');
     const legacy = normalizeResourceAssignment({ id: 'r2', resourceIdentifier: 'GT 1' });
     assert.equal(legacy?.timeDemobilized, undefined);
+});
+
+test('Need has no order time; other statuses keep or stamp it (#72)', () => {
+    assert.equal(orderedTimeFor('need', '2026-11-15T07:00', NOW), '');
+    assert.equal(orderedTimeFor('requested', '', NOW), NOW);
+    for (const status of ['have', 'demobilized', 'cancelled'] as const) {
+        assert.equal(orderedTimeFor(status, '2026-11-15T07:00', NOW), '2026-11-15T07:00');
+    }
+});
+
+test('Cancelled is stamped, kept in the saved record, and dropped otherwise (#72)', () => {
+    assert.equal(cancelTimeFor('cancelled', '', NOW), NOW);
+    assert.equal(cancelTimeFor('cancelled', '2026-11-15T07:00', NOW), '2026-11-15T07:00');
+    assert.equal(cancelTimeFor('have', '2026-11-15T07:00', NOW), '');
+    const saved = normalizeResourceAssignment({ id: 'r1', resourceIdentifier: 'T1', status: 'cancelled', timeCancelled: NOW });
+    assert.ok(saved);
+    assert.equal(resourceAssignmentToSchemaRecord(saved).timeCancelled, NOW);
 });

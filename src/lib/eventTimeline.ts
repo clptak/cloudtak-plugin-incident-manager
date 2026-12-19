@@ -186,9 +186,10 @@ export function timelineResource(
     r: ResourceAssignment,
     change: 'added' | 'status',
 ): Promise<boolean> {
-    const occurred = r.status === 'demobilized' && r.timeDemobilized
-        ? datetimeLocalToIso(r.timeDemobilized) || undefined
-        : undefined;
+    // Demobilized and Cancelled happened at their own recorded time (#72).
+    const ended = r.status === 'demobilized' ? r.timeDemobilized
+        : r.status === 'cancelled' ? r.timeCancelled : undefined;
+    const occurred = ended ? datetimeLocalToIso(ended) || undefined : undefined;
     return write(mission, `resource ${r.resourceIdentifier} ${change}`, { opNumber: r.opNumber }, (by) =>
         resourceTimelineEntry({
             id: r.id,

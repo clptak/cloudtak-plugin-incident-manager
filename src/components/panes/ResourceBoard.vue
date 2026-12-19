@@ -261,6 +261,17 @@
                             >
                         </div>
                         <div
+                            v-if='resDraft.status === "cancelled"'
+                            class='col-sm-6 col-lg-4'
+                        >
+                            <label class='form-label small mb-0'>Time cancelled</label>
+                            <input
+                                v-model='resDraft.timeCancelled'
+                                type='datetime-local'
+                                class='form-control form-control-sm'
+                            >
+                        </div>
+                        <div
                             v-if='opRegistry.length'
                             class='col-sm-6 col-lg-4'
                         >
@@ -656,7 +667,9 @@ import {
 import {
     RESOURCE_ASSIGNMENT_STATUSES,
     RESOURCE_TYPE_OPTIONS,
+    cancelTimeFor,
     demobTimeFor,
+    orderedTimeFor,
     isActiveResource,
     resourceStatusLabel,
     type ResourceAssignment,
@@ -841,6 +854,7 @@ function statusBadge(status: ResourceAssignmentStatus): string {
 
 function timing(r: ResourceAssignment): string {
     if (r.status === 'demobilized' && r.timeDemobilized?.trim()) return `Demobilized ${shortLocalTime(r.timeDemobilized)}`;
+    if (r.status === 'cancelled' && r.timeCancelled?.trim()) return `Cancelled ${shortLocalTime(r.timeCancelled)}`;
     if (r.timeArrived.trim()) return `Arrived ${shortLocalTime(r.timeArrived)}`;
     if (r.eta != null && r.status === 'requested') return `ETA ${r.eta} h`;
     if (r.timeOrdered.trim()) return `Ordered ${shortLocalTime(r.timeOrdered)}`;
@@ -861,6 +875,7 @@ interface ResDraft {
     eta: string | number;
     timeArrived: string;
     timeDemobilized: string;
+    timeCancelled: string;
     op: number;
 }
 
@@ -885,14 +900,23 @@ function toggleResource(r: ResourceAssignment): void {
         eta: r.eta ?? '',
         timeArrived: r.timeArrived,
         timeDemobilized: r.timeDemobilized ?? '',
+        timeCancelled: r.timeCancelled ?? '',
         op: opOfResource(r) ?? 0,
     };
 }
 
-/** Picking Demobilized fills in the time now; it can still be corrected (#37). */
+/**
+ * Picking Demobilized or Cancelled fills in the time now; it can still be corrected (#37, #72).
+ * Need clears the order time (#72); moving off Need brings back the saved one.
+ */
 function onDraftStatus(): void {
     const d = resDraft.value;
-    if (d) d.timeDemobilized = demobTimeFor(d.status, d.timeDemobilized, nowDatetimeLocal());
+    if (!d) return;
+    const now = nowDatetimeLocal();
+    d.timeDemobilized = demobTimeFor(d.status, d.timeDemobilized, now);
+    d.timeCancelled = cancelTimeFor(d.status, d.timeCancelled, now);
+    const saved = resources.value.find((r) => r.id === openResource.value)?.timeOrdered;
+    d.timeOrdered = orderedTimeFor(d.status, d.timeOrdered || saved, now);
 }
 
 function closeResource(): void {
@@ -914,6 +938,7 @@ async function saveResource(r: ResourceAssignment): Promise<void> {
         eta: etaText === '' || Number.isNaN(Number(etaText)) ? null : Number(etaText),
         timeArrived: d.timeArrived,
         timeDemobilized: demobTimeFor(d.status, d.timeDemobilized, nowDatetimeLocal()),
+        timeCancelled: cancelTimeFor(d.status, d.timeCancelled, nowDatetimeLocal()),
         opNumber: d.op > 0 ? d.op : null,
     });
     // Keep the work list's team name in step with a renamed resource.
@@ -933,7 +958,12 @@ async function deleteResource(r: ResourceAssignment): Promise<void> {
 
 async function reactivate(r: ResourceAssignment): Promise<void> {
     if (!requireActiveMission() || !activeMission.value) return;
-    await updateResource(activeMission.value, r.id, { status: 'have' });
+    await updateResource(activeMission.value, r.id, {
+        status: 'have',
+        timeDemobilized: '',
+        timeCancelled: '',
+        timeOrdered: orderedTimeFor('have', r.timeOrdered, nowDatetimeLocal()),
+    });
 }
 
 // ── Initial Response work assignments ─────────────────────────────────────

@@ -88,6 +88,7 @@ export function useResourceAssignments() {
             timeOrdered: input.timeOrdered.trim(),
             timeArrived: input.timeArrived.trim(),
             timeDemobilized: input.timeDemobilized?.trim() || undefined,
+            timeCancelled: input.timeCancelled?.trim() || undefined,
         };
 
         assignments.value = [...assignments.value, record];

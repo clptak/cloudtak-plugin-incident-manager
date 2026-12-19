@@ -228,6 +228,17 @@
                     />
                 </div>
                 <div
+                    v-if='form.status === "cancelled"'
+                    class='col-md-3'
+                >
+                    <TablerInput
+                        v-model='form.timeCancelled'
+                        label='Time Cancelled'
+                        type='datetime-local'
+                        :disabled='!activeMission || saving'
+                    />
+                </div>
+                <div
                     v-if='opLabelOptions.length > 1'
                     class='col-md-3'
                 >
@@ -313,7 +324,9 @@ import NavHelpButton from '../NavHelpButton.vue';
 import ResourceBoard from './ResourceBoard.vue';
 import {
     buildAgencyOptions,
+    cancelTimeFor,
     demobTimeFor,
+    orderedTimeFor,
     resolveEffectiveDefaultAgency,
     RESOURCE_ASSIGNMENT_STATUSES,
     RESOURCE_TYPE_OPTIONS,
@@ -479,7 +492,9 @@ function setFormStatus(value: string): void {
     const opt = statusOptions.find((entry) => entry.value === value);
     if (!opt) return;
     form.value.status = opt.value;
-    // Demobilized gets its time, filled in now and still editable (#37).
+    form.value.timeOrdered = orderedTimeFor(opt.value, form.value.timeOrdered, nowDatetimeLocal());
+    // Demobilized and Cancelled get their time, filled in now and still editable (#37, #72).
+    form.value.timeCancelled = cancelTimeFor(opt.value, form.value.timeCancelled, nowDatetimeLocal());
     form.value.timeDemobilized = demobTimeFor(opt.value, form.value.timeDemobilized, nowDatetimeLocal());
 }
 
@@ -615,6 +630,7 @@ async function createAssignment(): Promise<void> {
         status: form.value.status,
         timeArrived: form.value.timeArrived.trim(),
         timeDemobilized: form.value.status === 'demobilized' ? form.value.timeDemobilized?.trim() || undefined : undefined,
+        timeCancelled: form.value.status === 'cancelled' ? form.value.timeCancelled?.trim() || undefined : undefined,
         opNumber: form.value.opNumber ?? null,
     });
 
