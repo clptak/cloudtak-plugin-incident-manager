@@ -27,7 +27,7 @@ horizontal **Main / Task / Dashboard** tabs.
   Assessment (Objectives/Strategies/Tactics), Incident POST (patrol report .md).
 - **Dashboard** — sortable combined log table for the active mission.
 - **Shared Settings** — one set of agency settings for the whole team, kept on a DataSync (see below).
-- CASIE / Task / Wrap Up — placeholders / report reuse, matching the source.
+- [CASIE](https://www.wcasie3.com/) / Task / Wrap Up — placeholders / report reuse, matching the source.
 
 ## Integration paths (all native, no core changes)
 
@@ -134,7 +134,7 @@ Each type has three switches for what an incident of that type gets:
 
 | Switch | What it turns on |
 |---|---|
-| **Search tools** | The search screens: Search Urgency, Search Scenarios, Lost Person Behavior, Motion Model Tools, Search Area, Segmentation, Initial Consensus, CASIE and Clues |
+| **Search tools** | The search screens: Search Urgency, Search Scenarios, Lost Person Behavior, Motion Model Tools, Search Area, Segmentation, Initial Consensus, [CASIE](https://www.wcasie3.com/) and Clues |
 | **Subject profile** | The Subject Profile field on Create Incident (DataSync) |
 | **ICS 207 / 209** | Adds the ICS 207 (organization chart) and ICS 209 (status summary) to the IAP |
 
