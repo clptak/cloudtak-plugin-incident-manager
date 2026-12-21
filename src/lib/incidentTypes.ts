@@ -23,18 +23,21 @@ export interface IncidentTypeDef {
     subjectProfile: boolean;
     /** Add ICS 207 and 209 to the IAP. */
     extendedIcs: boolean;
-    /** File names of the template library checklists offered on this type's incidents (#18). */
+    /**
+     * Template library checklists offered on this type's incidents (#18):
+     * "<library guid>/<file name>", or a bare file name, found in any library.
+     */
     checklists?: string[];
 }
 
 export const MAX_TYPE_CHECKLISTS = 12;
 
-/** Checklist file names, trimmed, without repeats, capped. */
+/** Checklist references, trimmed, without repeats, capped. Room for a library guid before the file name. */
 export function normalizeChecklistRefs(raw: unknown): string[] {
     if (!Array.isArray(raw)) return [];
     const out: string[] = [];
     for (const item of raw) {
-        const name = typeof item === 'string' ? item.trim().slice(0, 150) : '';
+        const name = typeof item === 'string' ? item.trim().slice(0, 200) : '';
         if (name && !out.includes(name)) out.push(name);
         if (out.length >= MAX_TYPE_CHECKLISTS) break;
     }

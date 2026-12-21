@@ -130,10 +130,11 @@ A DataSync named like *Example County SAR - Incident Manager Settings* is create
 
 On a server shared by several agencies, an administrator can set up each agency's settings, so its members get them without typing anything:
 
-1. Open Settings. If no Shared Settings are in use yet, create your own first (above).
-2. In the Shared Settings card, open **Set up settings for another agency**.
-3. Enter the agency's name, tick **only that agency's management channel**, and click **Create agency settings**. You must be on that channel yourself. You become its owner; the settings in use on your computer do not change.
-4. Pick the new DataSync in the card's list to fill in that agency's settings, then pick your own again.
+1. Open Settings. In the Shared Settings card, open **Set up settings for another agency**. You don't need Shared Settings of your own first.
+2. Enter the agency's name, tick **only that agency's management channel**, and click **Create agency settings**. You must be on that channel yourself. You become its owner; the settings in use on your computer do not change.
+3. Pick the new DataSync in the card's list to fill in that agency's settings, then pick your own again (or *This browser's own settings*).
+
+Each agency has one settings set, named *&lt;agency&gt; - Incident Manager Settings*. Entering an agency that already has settings shows an error; pick its DataSync in the list to change it instead.
 
 Which settings a person gets:
 

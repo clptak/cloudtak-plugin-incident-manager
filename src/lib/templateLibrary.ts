@@ -1,8 +1,9 @@
 /**
- * The Template Library DataSync (ADR-005): one DataSync on the agency's
- * channels holding IAP template files. Owners add templates; everyone on its
- * channels can pick one. Pure helpers only, so they are unit-tested; the
- * network side is templateLibraryStore.ts.
+ * Template Library DataSyncs (ADR-005): DataSyncs on the agency's channels
+ * holding IAP template files and Markdown checklists. There can be several;
+ * users see templates from every one on their channels, grouped by library.
+ * Owners add templates; everyone on its channels can pick one. Pure helpers
+ * only, so they are unit-tested; the network side is templateLibraryStore.ts.
  */
 
 export const TEMPLATE_LIBRARY_KEYWORD = 'im-templates';
@@ -16,6 +17,7 @@ const TEMPLATE_FILE_PATTERN = /[.-]iap-template\.json$/i;
 export interface LibraryDataSync {
     guid: string;
     name: string;
+    groups: string[];
     createTime: string;
 }
 
@@ -28,7 +30,15 @@ export interface LibraryTemplateFile {
     at: string;
 }
 
-/** The DataSync name for an agency's template library. */
+/** One library as read: its templates, its checklists, and whether this user can add to it. */
+export interface LibraryListing {
+    library: LibraryDataSync;
+    templates: LibraryTemplateFile[];
+    checklists: LibraryTemplateFile[];
+    editable: boolean;
+}
+
+/** The suggested DataSync name for an agency's template library. */
 export function libraryDataSyncName(agency: string): string {
     const name = agency.trim();
     return name ? `${name} - Incident Manager Templates` : 'Incident Manager Templates';
@@ -50,13 +60,40 @@ export function libraryDataSyncs(missions: unknown): LibraryDataSync[] {
         const keywords = Array.isArray(rec.keywords) ? rec.keywords : [];
         if (!keywords.includes(TEMPLATE_LIBRARY_KEYWORD)) continue;
         if (typeof rec.guid !== 'string' || typeof rec.name !== 'string') continue;
+        const groups = Array.isArray(rec.groups)
+            ? rec.groups.filter((g): g is string => typeof g === 'string')
+            : typeof rec.groups === 'string' ? [rec.groups] : [];
         found.push({
             guid: rec.guid,
             name: rec.name,
+            groups,
             createTime: typeof rec.createTime === 'string' ? rec.createTime : '',
         });
     }
     return found.sort((a, b) => b.createTime.localeCompare(a.createTime));
+}
+
+/**
+ * Read every library, keeping the order given (newest first). A library that
+ * can't be read is left out and named in `errors`, so one broken library
+ * doesn't hide the others.
+ */
+export async function collectLibraries(
+    libraries: LibraryDataSync[],
+    read: (library: LibraryDataSync) => Promise<{ contents: unknown; editable: boolean }>,
+): Promise<{ listings: LibraryListing[]; errors: string[] }> {
+    const results = await Promise.all(libraries.map(async (library) => {
+        try {
+            const { contents, editable } = await read(library);
+            return { library, templates: templateFilesIn(contents), checklists: checklistFilesIn(contents), editable };
+        } catch (err) {
+            return `${library.name}: ${err instanceof Error ? err.message : String(err)}`;
+        }
+    }));
+    return {
+        listings: results.filter((r): r is LibraryListing => typeof r !== 'string'),
+        errors: results.filter((r): r is string => typeof r === 'string'),
+    };
 }
 
 /**
@@ -98,4 +135,82 @@ export function checklistFilesIn(contents: unknown): LibraryTemplateFile[] {
         byName.set(file, { hash, file, title: file.replace(CHECKLIST_FILE_PATTERN, '').replace(/_/g, ' '), at });
     }
     return [...byName.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
+
+// ── checklist references on incident types (#18) ──
+
+/** A checklist in one of the visible libraries. */
+export interface LibraryChecklist {
+    library: LibraryDataSync;
+    file: LibraryTemplateFile;
+    /** The reference saved on an incident type: "<library guid>/<file name>". */
+    ref: string;
+}
+
+const QUALIFIED_REF = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(.+)$/i;
+
+export function checklistRef(libraryGuid: string, file: string): string {
+    return `${libraryGuid}/${file}`;
+}
+
+/** A saved reference: "<guid>/<file>", or a bare file name from before there were several libraries. */
+export function parseChecklistRef(ref: string): { libraryGuid?: string; file: string } {
+    const m = QUALIFIED_REF.exec(ref);
+    return m ? { libraryGuid: m[1].toLowerCase(), file: m[2] } : { file: ref };
+}
+
+/** Every checklist in the listings, libraries in the order given (newest first). */
+export function libraryChecklists(listings: LibraryListing[]): LibraryChecklist[] {
+    return listings.flatMap(({ library, checklists }) => checklists.map((file) => ({
+        library,
+        file,
+        ref: checklistRef(library.guid, file.file),
+    })));
+}
+
+/**
+ * The checklist a reference points to. A qualified reference needs its
+ * library; a bare name is found in the newest library that has a file of
+ * that name.
+ */
+export function resolveChecklistRef(ref: string, checklists: LibraryChecklist[]): LibraryChecklist | undefined {
+    const { libraryGuid, file } = parseChecklistRef(ref);
+    if (libraryGuid) return checklists.find((c) => c.library.guid.toLowerCase() === libraryGuid && c.file.file === file);
+    return checklists.find((c) => c.file.file === file);
+}
+
+/** The checklists the references point to, in reference order, each once. Missing ones are left out. */
+export function resolveChecklistRefs(refs: readonly string[], checklists: LibraryChecklist[]): LibraryChecklist[] {
+    const out: LibraryChecklist[] = [];
+    for (const ref of refs) {
+        const hit = resolveChecklistRef(ref, checklists);
+        if (hit && !out.includes(hit)) out.push(hit);
+    }
+    return out;
+}
+
+/** References that point to no visible checklist. */
+export function unresolvedChecklistRefs(refs: readonly string[], checklists: LibraryChecklist[]): string[] {
+    return refs.filter((ref) => !resolveChecklistRef(ref, checklists));
+}
+
+/**
+ * Turn one checklist on or off in a type's references. Turning off drops
+ * every reference that points to it (bare or qualified); turning on adds a
+ * qualified reference, so it stays tied to its library.
+ */
+export function toggleChecklistRef(
+    refs: readonly string[],
+    item: LibraryChecklist,
+    on: boolean,
+    checklists: LibraryChecklist[],
+): string[] {
+    const kept = refs.filter((ref) => resolveChecklistRef(ref, checklists) !== item);
+    return on ? [...kept, item.ref] : kept;
+}
+
+/** How a checklist reads in a list: its title, plus its library when several libraries are visible. */
+export function checklistLabel(item: LibraryChecklist, checklists: LibraryChecklist[]): string {
+    const several = new Set(checklists.map((c) => c.library.guid)).size > 1;
+    return several ? `${item.file.title} (${item.library.name})` : item.file.title;
 }

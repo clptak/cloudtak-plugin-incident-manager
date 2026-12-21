@@ -85,57 +85,31 @@
                         class='text-muted small'
                     >Updated {{ new Date(shared.syncedAt).toLocaleString() }}</span>
                 </div>
-                <details class='mt-3'>
-                    <summary class='small'>
-                        Set up settings for another agency
-                    </summary>
-                    <p class='small mt-2 mb-2'>
-                        For an administrator on a state or regional server. Creates a separate
-                        settings DataSync, starting from this CloudTAK's defaults. Put it only on
-                        that agency's management channel: everyone on it gets those settings,
-                        read-only. You must be on the channel yourself, and you become the owner.
-                        The settings in use here do not change.
-                    </p>
-                    <TablerInput
-                        v-model='otherAgencyName'
-                        label='Agency name'
-                        placeholder='e.g. Example County Sheriff'
-                        autocomplete='organization'
-                    />
-                    <label class='form-label mt-2'>Agency channels</label>
-                    <div
-                        v-if='!userChannels'
-                        class='text-muted small'
-                    >
-                        <span class='spinner-border spinner-border-sm me-1' />
-                        Loading channels…
-                    </div>
-                    <GroupSelect
-                        v-else
-                        :key='`other-${otherAgencyKey}`'
-                        v-model='otherAgencyGroups'
-                        :active='true'
-                        direction='IN'
-                    />
-                    <div class='mt-2'>
-                        <button
-                            type='button'
-                            class='btn btn-primary btn-sm'
-                            :disabled='sharedBusy || !otherAgencyName.trim() || !otherAgencyGroups.length'
-                            @click='onCreateForAgency'
-                        >
-                            {{ sharedBusy ? 'Working…' : 'Create agency settings' }}
-                        </button>
-                    </div>
-                    <p
-                        v-if='otherAgencyCreated'
-                        class='small text-success mt-2 mb-0'
-                    >
-                        Created {{ otherAgencyCreated }}. Pick it in the list above to edit its settings.
-                    </p>
-                </details>
             </template>
             <template v-else>
+                <div
+                    v-if='sharedFound.length'
+                    class='d-flex flex-wrap align-items-center gap-2 mb-2'
+                >
+                    <select
+                        class='form-select form-select-sm w-auto'
+                        value=''
+                        :disabled='sharedBusy'
+                        aria-label='Settings DataSync'
+                        @change='onPickShared(($event.target as HTMLSelectElement).value)'
+                    >
+                        <option value=''>
+                            This browser's own settings
+                        </option>
+                        <option
+                            v-for='d in sharedFound'
+                            :key='d.guid'
+                            :value='d.guid'
+                        >
+                            {{ dataSyncLabel(d) }}
+                        </option>
+                    </select>
+                </div>
                 <p class='small mb-2'>
                     These settings are saved in this browser only. Share them with your agency
                     by creating a settings DataSync: everyone on the channels you pick gets the
@@ -166,6 +140,55 @@
                     </button>
                 </div>
             </template>
+            <details class='mt-3'>
+                <summary class='small'>
+                    Set up settings for another agency
+                </summary>
+                <p class='small mt-2 mb-2'>
+                    For an administrator on a state or regional server. Creates a separate
+                    settings DataSync, starting from this CloudTAK's defaults. Each agency has
+                    one. Put it only on that agency's management channel: everyone on it gets
+                    those settings, read-only. You must be on the channel yourself, and you
+                    become the owner. The settings in use here do not change.
+                </p>
+                <TablerInput
+                    v-model='otherAgencyName'
+                    label='Agency name'
+                    placeholder='e.g. Example County Sheriff'
+                    autocomplete='organization'
+                />
+                <label class='form-label mt-2'>Agency channels</label>
+                <div
+                    v-if='!userChannels'
+                    class='text-muted small'
+                >
+                    <span class='spinner-border spinner-border-sm me-1' />
+                    Loading channels…
+                </div>
+                <GroupSelect
+                    v-else
+                    :key='`other-${otherAgencyKey}`'
+                    v-model='otherAgencyGroups'
+                    :active='true'
+                    direction='IN'
+                />
+                <div class='mt-2'>
+                    <button
+                        type='button'
+                        class='btn btn-primary btn-sm'
+                        :disabled='sharedBusy || !otherAgencyName.trim() || !otherAgencyGroups.length'
+                        @click='onCreateForAgency'
+                    >
+                        {{ sharedBusy ? 'Working…' : 'Create agency settings' }}
+                    </button>
+                </div>
+                <p
+                    v-if='otherAgencyCreated'
+                    class='small text-success mt-2 mb-0'
+                >
+                    Created {{ otherAgencyCreated }}. Pick it in the list above to edit its settings.
+                </p>
+            </details>
             <p
                 v-if='sharedError'
                 class='small text-danger mt-2 mb-0'
@@ -174,7 +197,7 @@
             </p>
         </TablerBorder>
 
-        <!-- ══ Template library (ADR-005) ══ -->
+        <!-- ══ Template libraries (ADR-005) ══ -->
         <TablerBorder
             class='cloudtak-accent text-white mb-3'
             :fill-height='false'
@@ -183,7 +206,7 @@
         >
             <template #label>
                 <p class='text-uppercase text-white-50 small mb-0'>
-                    IAP Template Library
+                    IAP Template Libraries
                 </p>
             </template>
             <p
@@ -191,27 +214,65 @@
                 class='small mb-0'
             >
                 <span class='spinner-border spinner-border-sm me-1' />
-                Looking for the library…
+                Looking for template libraries…
             </p>
-            <template v-else-if='library'>
+            <template v-else-if='libraries.length'>
                 <p class='small mb-1'>
-                    Templates are shared in <strong>{{ library.name }}</strong>.
-                    <template v-if='libraryEditable'>
-                        You own it, so <em>Save to library</em> in an IAP adds templates for everyone.
-                    </template>
-                    <template v-else>
-                        Pick one from <em>Import template</em> in an IAP. Only its owners can add templates.
-                    </template>
+                    Everyone sees the templates of every library on their channels, under the
+                    library's name. Pick one from <em>Import template</em> in an IAP; owners add
+                    templates with <em>Save to library</em>.
                 </p>
+                <ul class='list-unstyled small mb-2'>
+                    <li
+                        v-for='l in libraries'
+                        :key='l.library.guid'
+                        class='mb-1'
+                    >
+                        <strong>{{ l.library.name }}</strong>
+                        <span
+                            v-if='l.library.groups.length'
+                            class='text-muted'
+                        > ({{ l.library.groups.join(', ') }})</span>
+                        <span
+                            class='badge ms-2'
+                            :class='l.editable ? "bg-success-lt text-success" : "bg-secondary-lt"'
+                        >{{ l.editable ? 'Owner' : 'Read-only' }}</span>
+                        <span class='text-muted ms-2'>{{ l.templates.length }} templates, {{ l.checklists.length }} checklists</span>
+                    </li>
+                </ul>
             </template>
-            <template v-else>
-                <p class='small mb-2'>
-                    No template library yet. Create one to share IAP templates (comms, medical,
-                    safety, standing assignments) with everyone on the channels you pick.
-                    Only you, its owner, can add templates.
+            <p
+                v-else
+                class='small mb-2'
+            >
+                No template library yet. Create one to share IAP templates (comms, medical,
+                safety, standing assignments) with everyone on the channels you pick.
+                Only you, its owner, can add templates.
+            </p>
+            <details
+                v-if='!libraryLoading'
+                :open='!libraries.length'
+                class='mt-1'
+            >
+                <summary class='small'>
+                    {{ libraries.length ? 'Create another template library' : 'Create a template library' }}
+                </summary>
+                <TablerInput
+                    v-model='libraryName'
+                    class='mt-2'
+                    label='Library name'
+                    placeholder='e.g. County SAR - Comms Templates'
+                />
+                <p
+                    v-if='libraryNameTaken'
+                    class='small text-warning mt-1 mb-0'
+                >
+                    A DataSync named "{{ libraryName.trim() }}" already exists. Pick a different name.
                 </p>
+                <label class='form-label mt-2'>Share on channels</label>
                 <GroupSelect
                     v-if='userChannels'
+                    :key='`library-${libraryPickerKey}`'
                     v-model='libraryGroups'
                     :active='true'
                     direction='IN'
@@ -220,13 +281,19 @@
                     <button
                         type='button'
                         class='btn btn-primary btn-sm'
-                        :disabled='libraryBusy || !libraryGroups.length'
+                        :disabled='libraryBusy || !libraryGroups.length || !libraryName.trim() || libraryNameTaken'
                         @click='onCreateLibrary'
                     >
                         {{ libraryBusy ? 'Working…' : 'Create template library' }}
                     </button>
                 </div>
-            </template>
+            </details>
+            <p
+                v-if='libraryReadErrors.length'
+                class='small text-warning mt-2 mb-0'
+            >
+                Could not read: {{ libraryReadErrors.join('; ') }}
+            </p>
             <p
                 v-if='libraryError'
                 class='small text-danger mt-2 mb-0'
@@ -1356,26 +1423,32 @@
                         </div>
                         <div class='mt-2 small'>
                             <span class='text-muted'>Checklists:</span>
-                            <template v-if='libraryChecklists.length'>
+                            <template v-if='allChecklists.length'>
                                 <label
-                                    v-for='f in libraryChecklists'
-                                    :key='f.file'
+                                    v-for='f in allChecklists'
+                                    :key='f.ref'
                                     class='form-check form-check-inline mb-0 ms-2'
                                 >
                                     <input
                                         type='checkbox'
                                         class='form-check-input'
-                                        :checked='(t.checklists ?? []).includes(f.file)'
-                                        @change='toggleTypeChecklist(t, f.file, ($event.target as HTMLInputElement).checked)'
+                                        :checked='typeHasChecklist(t, f)'
+                                        @change='toggleTypeChecklist(t, f, ($event.target as HTMLInputElement).checked)'
                                     >
-                                    <span class='form-check-label'>{{ f.title }}</span>
+                                    <span class='form-check-label'>{{ checklistLabel(f, allChecklists) }}</span>
                                 </label>
+                                <span
+                                    v-if='missingChecklists(t).length'
+                                    class='text-warning ms-2'
+                                >
+                                    Not in any library: {{ missingChecklists(t).map(checklistRefLabel).join(', ') }}
+                                </span>
                             </template>
                             <span
                                 v-else
                                 class='text-muted ms-1'
                             >
-                                {{ (t.checklists ?? []).length ? (t.checklists ?? []).join(', ') + ' (library not readable)' : 'add .md files to the template library' }}
+                                {{ (t.checklists ?? []).length ? (t.checklists ?? []).map(checklistRefLabel).join(', ') + ' (library not readable)' : 'add .md files to a template library' }}
                             </span>
                         </div>
                     </div>
@@ -1541,9 +1614,19 @@ import NumberedTextList from '../NumberedTextList.vue';
 import GroupSelect from '../../host/group-select.ts';
 import { availableDefaults, type ChannelLike } from '../../lib/channelDefaults.ts';
 import { loadUserChannels as fetchUserChannels } from '../../lib/userChannels.ts';
-import { canEditLibrary, createTemplateLibrary, findTemplateLibrary, listLibraryChecklists } from '../../lib/templateLibraryStore.ts';
-import { libraryDataSyncName, type LibraryDataSync, type LibraryTemplateFile } from '../../lib/templateLibrary.ts';
-import { loadOwnerToken } from '../../lib/pluginSettings.ts';
+import { createTemplateLibrary, loadTemplateLibraries, visibleMissionNames } from '../../lib/templateLibraryStore.ts';
+import {
+    checklistLabel,
+    libraryChecklists,
+    libraryDataSyncName,
+    parseChecklistRef,
+    resolveChecklistRef,
+    toggleChecklistRef,
+    unresolvedChecklistRefs,
+    type LibraryChecklist,
+    type LibraryListing,
+} from '../../lib/templateLibrary.ts';
+import { freeMissionName, missionNameTaken } from '../../lib/dataSyncNames.ts';
 import type { SettingsDataSync } from '../../lib/sharedSettings.ts';
 import { usePluginSettings } from '../../composables/usePluginSettings.ts';
 import { loadD4hRoster } from '../../lib/d4hRoster.ts';
@@ -1655,28 +1738,35 @@ const {
     createSharedForAgency,
 } = usePluginSettings();
 
-// ── IAP template library (ADR-005) ──
-const library = ref<LibraryDataSync | null>(null);
-const libraryEditable = ref(false);
+// ── IAP template libraries (ADR-005) ──
+const libraries = ref<LibraryListing[]>([]);
+const libraryReadErrors = ref<string[]>([]);
 const libraryLoading = ref(true);
 const libraryBusy = ref(false);
 const libraryError = ref('');
 const libraryGroups = ref<string[]>([]);
-const libraryChecklists = ref<LibraryTemplateFile[]>([]);
+const libraryPickerKey = ref(0);
+const libraryName = ref('');
+/** Names of every DataSync this user can see; a new library's name must not be one of them. */
+const takenNames = ref<string[]>([]);
+const libraryNameTaken = computed(() => missionNameTaken(libraryName.value, takenNames.value));
+/** Checklists in every visible library, newest library first. */
+const allChecklists = computed<LibraryChecklist[]>(() => libraryChecklists(libraries.value));
 
 async function refreshLibrary(): Promise<void> {
     libraryLoading.value = true;
     libraryError.value = '';
     try {
-        library.value = await findTemplateLibrary();
-        libraryEditable.value = library.value
-            ? await canEditLibrary(library.value.guid, loadOwnerToken(library.value.guid))
-            : false;
-        libraryChecklists.value = library.value
-            ? await listLibraryChecklists(library.value.guid, loadOwnerToken(library.value.guid))
-            : [];
+        const [loaded, names] = await Promise.all([loadTemplateLibraries(), visibleMissionNames()]);
+        libraries.value = loaded.listings;
+        libraryReadErrors.value = loaded.errors;
+        takenNames.value = names;
+        if (!libraryName.value.trim() || libraryNameTaken.value) {
+            libraryName.value = freeMissionName(libraryDataSyncName(yourAgency.value), names);
+        }
     } catch (err) {
-        library.value = null;
+        libraries.value = [];
+        libraryReadErrors.value = [];
         libraryError.value = err instanceof Error ? err.message : String(err);
     } finally {
         libraryLoading.value = false;
@@ -1687,8 +1777,10 @@ async function onCreateLibrary(): Promise<void> {
     libraryBusy.value = true;
     libraryError.value = '';
     try {
-        await createTemplateLibrary({ name: libraryDataSyncName(yourAgency.value), groups: libraryGroups.value });
+        await createTemplateLibrary({ name: libraryName.value, groups: libraryGroups.value });
         libraryGroups.value = [];
+        libraryName.value = '';
+        libraryPickerKey.value += 1;
         await refreshLibrary();
     } catch (err) {
         libraryError.value = err instanceof Error ? err.message : String(err);
@@ -1715,7 +1807,7 @@ async function onCreateShared(): Promise<void> {
 }
 
 function onPickShared(guid: string): void {
-    void refreshShared(guid);
+    if (guid) void refreshShared(guid);
 }
 
 /** Channels of the settings DataSync in use, when the server listed them. */
@@ -1757,9 +1849,20 @@ function copyTypes(types: IncidentTypeDef[]): IncidentTypeDef[] {
     return types.map((t) => ({ ...t, ...(t.checklists ? { checklists: [...t.checklists] } : {}) }));
 }
 
-function toggleTypeChecklist(type: IncidentTypeDef, file: string, on: boolean): void {
-    const have = (type.checklists ?? []).filter((name) => name !== file);
-    const next = on ? [...have, file] : have;
+function typeHasChecklist(type: IncidentTypeDef, item: LibraryChecklist): boolean {
+    return (type.checklists ?? []).some((ref) => resolveChecklistRef(ref, allChecklists.value) === item);
+}
+
+function missingChecklists(type: IncidentTypeDef): string[] {
+    return unresolvedChecklistRefs(type.checklists ?? [], allChecklists.value);
+}
+
+function checklistRefLabel(ref: string): string {
+    return parseChecklistRef(ref).file;
+}
+
+function toggleTypeChecklist(type: IncidentTypeDef, item: LibraryChecklist, on: boolean): void {
+    const next = toggleChecklistRef(type.checklists ?? [], item, on, allChecklists.value);
     if (next.length) type.checklists = next;
     else delete type.checklists;
 }
