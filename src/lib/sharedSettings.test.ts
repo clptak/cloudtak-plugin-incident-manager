@@ -17,6 +17,7 @@ import {
     settingsDataSyncName,
     settingsDataSyncs,
     sharedRecordFromSettings,
+    type SettingsDataSync,
 } from './sharedSettings.ts';
 
 const NO_DEPLOYMENT: ResolvedDeployment = { yourAgency: '', searchOpTemplateId: '', wisarUrl: '' };
@@ -80,7 +81,7 @@ test('shared values win over deployment; missing ones fall back to it', () => {
     assert.equal(settings.wisarUrl, 'https://wisar.example');
 });
 
-test('settingsDataSyncs: keyword only, newest first; choose remembered else newest', () => {
+test('settingsDataSyncs: keyword only, newest first', () => {
     const found = settingsDataSyncs([
         { guid: 'a', name: 'Old', keywords: ['im-settings'], groups: 'IMT', createTime: '2026-01-01' },
         { guid: 'b', name: 'Incident', keywords: ['incidentType:search'], createTime: '2026-06-01' },
@@ -88,11 +89,43 @@ test('settingsDataSyncs: keyword only, newest first; choose remembered else newe
     ]);
     assert.deepEqual(found.map((d) => d.guid), ['c', 'a']);
     assert.deepEqual(found[1].groups, ['IMT']);
-    assert.equal(chooseSettingsDataSync(found)?.guid, 'c');
-    assert.equal(chooseSettingsDataSync(found, 'a')?.guid, 'a');
-    assert.equal(chooseSettingsDataSync(found, 'gone')?.guid, 'c');
-    assert.equal(chooseSettingsDataSync([]), null);
     assert.deepEqual(settingsDataSyncs(undefined), []);
+});
+
+function ds(guid: string, groups: string[]): SettingsDataSync {
+    return { guid, name: guid, groups, createTime: '' };
+}
+
+test('choose: none, one, or the one picked by hand', () => {
+    assert.deepEqual(chooseSettingsDataSync([]), { chosen: null, ambiguous: false });
+    const only = ds('a', ['A']);
+    assert.deepEqual(chooseSettingsDataSync([only]), { chosen: only, ambiguous: false });
+    const found = [ds('state', ['STATE']), ds('a', ['A'])];
+    assert.deepEqual(chooseSettingsDataSync(found, 'state'), { chosen: found[0], ambiguous: false });
+    assert.equal(chooseSettingsDataSync(found, 'gone').ambiguous, true);
+});
+
+test('choose: an agency inside a statewide one wins without asking', () => {
+    const found = [ds('state', ['STATE', 'A Mgmt']), ds('a', ['A Mgmt'])];
+    assert.deepEqual(chooseSettingsDataSync(found, undefined, 'state'), { chosen: found[1], ambiguous: false });
+});
+
+test('choose: unrelated channels are ambiguous, never decided by channel count', () => {
+    // The real case seen on TAK 5.9 (#86).
+    const ccso = ds('ccso', ['CCSO SAR Coordinators', 'CCSO Sworn']);
+    const bundle = ds('bundle', ['CCSO Main']);
+    assert.deepEqual(chooseSettingsDataSync([ccso, bundle]), { chosen: ccso, ambiguous: true });
+    assert.deepEqual(chooseSettingsDataSync([ccso, bundle], undefined, 'bundle'), { chosen: bundle, ambiguous: true });
+    // Same channels twice, or unknown channels: still ask.
+    assert.equal(chooseSettingsDataSync([ds('x', ['A']), ds('y', ['A'])]).ambiguous, true);
+    assert.equal(chooseSettingsDataSync([ds('x', []), ds('y', ['A'])]).ambiguous, true);
+});
+
+test('choose: the in-use one is kept only while it is a candidate', () => {
+    const found = [ds('state', ['STATE', 'A']), ds('a', ['A']), ds('b', ['B'])];
+    // a and b are candidates; state is wider than a, so it is dropped even if in use.
+    assert.deepEqual(chooseSettingsDataSync(found, undefined, 'state'), { chosen: found[1], ambiguous: true });
+    assert.deepEqual(chooseSettingsDataSync(found, undefined, 'b'), { chosen: found[2], ambiguous: true });
 });
 
 test('settingsDataSyncName and cache parsing', () => {

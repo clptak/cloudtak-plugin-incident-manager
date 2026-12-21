@@ -36,9 +36,16 @@
             </template>
 
             <template v-if='shared'>
+                <p
+                    v-if='sharedAmbiguous'
+                    class='small mb-2 text-warning'
+                >
+                    More than one agency's settings are on your channels. Pick your agency's
+                    below; until you do, {{ shared.name }} is in use.
+                </p>
                 <p class='small mb-2'>
                     Agency settings below come from the <strong>{{ shared.name }}</strong> DataSync
-                    and apply to everyone on its channels.
+                    and apply to everyone on its channels{{ sharedChannelsText }}.
                     <template v-if='sharedEditable'>
                         Your changes are saved there for everyone.
                     </template>
@@ -62,7 +69,7 @@
                             :key='d.guid'
                             :value='d.guid'
                         >
-                            {{ d.name }}
+                            {{ dataSyncLabel(d) }}
                         </option>
                     </select>
                     <button
@@ -78,6 +85,55 @@
                         class='text-muted small'
                     >Updated {{ new Date(shared.syncedAt).toLocaleString() }}</span>
                 </div>
+                <details class='mt-3'>
+                    <summary class='small'>
+                        Set up settings for another agency
+                    </summary>
+                    <p class='small mt-2 mb-2'>
+                        For an administrator on a state or regional server. Creates a separate
+                        settings DataSync, starting from this CloudTAK's defaults. Put it only on
+                        that agency's management channel: everyone on it gets those settings,
+                        read-only. You must be on the channel yourself, and you become the owner.
+                        The settings in use here do not change.
+                    </p>
+                    <TablerInput
+                        v-model='otherAgencyName'
+                        label='Agency name'
+                        placeholder='e.g. Example County Sheriff'
+                        autocomplete='organization'
+                    />
+                    <label class='form-label mt-2'>Agency channels</label>
+                    <div
+                        v-if='!userChannels'
+                        class='text-muted small'
+                    >
+                        <span class='spinner-border spinner-border-sm me-1' />
+                        Loading channels…
+                    </div>
+                    <GroupSelect
+                        v-else
+                        :key='`other-${otherAgencyKey}`'
+                        v-model='otherAgencyGroups'
+                        :active='true'
+                        direction='IN'
+                    />
+                    <div class='mt-2'>
+                        <button
+                            type='button'
+                            class='btn btn-primary btn-sm'
+                            :disabled='sharedBusy || !otherAgencyName.trim() || !otherAgencyGroups.length'
+                            @click='onCreateForAgency'
+                        >
+                            {{ sharedBusy ? 'Working…' : 'Create agency settings' }}
+                        </button>
+                    </div>
+                    <p
+                        v-if='otherAgencyCreated'
+                        class='small text-success mt-2 mb-0'
+                    >
+                        Created {{ otherAgencyCreated }}. Pick it in the list above to edit its settings.
+                    </p>
+                </details>
             </template>
             <template v-else>
                 <p class='small mb-2'>
@@ -1488,6 +1544,7 @@ import { loadUserChannels as fetchUserChannels } from '../../lib/userChannels.ts
 import { canEditLibrary, createTemplateLibrary, findTemplateLibrary, listLibraryChecklists } from '../../lib/templateLibraryStore.ts';
 import { libraryDataSyncName, type LibraryDataSync, type LibraryTemplateFile } from '../../lib/templateLibrary.ts';
 import { loadOwnerToken } from '../../lib/pluginSettings.ts';
+import type { SettingsDataSync } from '../../lib/sharedSettings.ts';
 import { usePluginSettings } from '../../composables/usePluginSettings.ts';
 import { loadD4hRoster } from '../../lib/d4hRoster.ts';
 import type { D4HMember } from '../../lib/d4hTypes.ts';
@@ -1589,11 +1646,13 @@ const {
     shared,
     sharedEditable,
     sharedFound,
+    sharedAmbiguous,
     sharedBusy,
     sharedError,
     settingsLocked,
     refreshShared,
     createShared,
+    createSharedForAgency,
 } = usePluginSettings();
 
 // ── IAP template library (ADR-005) ──
@@ -1657,6 +1716,35 @@ async function onCreateShared(): Promise<void> {
 
 function onPickShared(guid: string): void {
     void refreshShared(guid);
+}
+
+/** Channels of the settings DataSync in use, when the server listed them. */
+const sharedChannelsText = computed(() => {
+    const groups = sharedFound.value.find((d) => d.guid === shared.value?.guid)?.groups ?? [];
+    return groups.length ? ` (${groups.join(', ')})` : '';
+});
+
+function dataSyncLabel(d: SettingsDataSync): string {
+    return d.groups.length ? `${d.name} (${d.groups.join(', ')})` : d.name;
+}
+
+// ── another agency's settings DataSync (#86) ──
+const otherAgencyName = ref('');
+const otherAgencyGroups = ref<string[]>([]);
+const otherAgencyKey = ref(0);
+const otherAgencyCreated = ref('');
+
+async function onCreateForAgency(): Promise<void> {
+    otherAgencyCreated.value = '';
+    try {
+        const created = await createSharedForAgency(otherAgencyName.value, otherAgencyGroups.value);
+        otherAgencyCreated.value = created.name;
+        otherAgencyName.value = '';
+        otherAgencyGroups.value = [];
+        otherAgencyKey.value += 1;
+    } catch {
+        // shown via sharedError
+    }
 }
 
 // A refresh can bring new channel values; GroupSelect only reads them on mount.
