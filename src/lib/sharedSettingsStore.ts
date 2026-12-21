@@ -19,11 +19,14 @@ import {
     changedProperties,
     decodeSharedFile,
     decodeSharedProperties,
+    duplicateAgencyMessage,
     encodeSharedFile,
     encodeSharedProperties,
+    settingsDataSyncName,
     settingsDataSyncs,
     type SettingsDataSync,
 } from './sharedSettings.ts';
+import { isNameConflict, missionNameTaken, missionNames } from './dataSyncNames.ts';
 
 function propertyClient(guid: string, token?: string): MissionPropertyClient {
     return createMissionPropertyClient({ missionGuid: guid, missionToken: token, transport: cloudtakPropertyTransport });
@@ -33,14 +36,19 @@ function authHeaders(token?: string): Record<string, string> {
     return token ? { MissionAuthorization: token } : {};
 }
 
-/** Settings DataSyncs on the user's channels, newest first. */
-export async function findSettingsDataSyncs(): Promise<SettingsDataSync[]> {
-    // defaultRole: true, or TAK leaves out role-enabled missions like this one.
+/** Every DataSync on the user's channels, newest first. */
+export async function listVisibleMissions(): Promise<unknown[]> {
+    // defaultRole: true, or TAK leaves out role-enabled missions like these.
     const { data, error } = await server.GET('/api/marti/mission', {
         params: { query: { defaultRole: true, sort: 'createTime', order: 'desc' } },
     });
     if (error) throw new Error(`Could not list DataSyncs: ${String(error.message ?? error)}`);
-    return settingsDataSyncs(data?.items);
+    return data?.items ?? [];
+}
+
+/** Settings DataSyncs on the user's channels, newest first. */
+export async function findSettingsDataSyncs(): Promise<SettingsDataSync[]> {
+    return settingsDataSyncs(await listVisibleMissions());
 }
 
 /** True when this user is an owner of the DataSync (can change shared settings). */
@@ -148,25 +156,34 @@ export interface CreatedSettingsDataSync {
 }
 
 /**
- * Create the settings DataSync on the chosen channels and write the first
- * settings. The creator is its owner; everyone else joins read-only.
+ * Create an agency's settings DataSync on the chosen channels and write the
+ * first settings. The creator is its owner; everyone else joins read-only.
+ * One per agency: a name already in use is refused with a clear message.
  */
 export async function createSettingsDataSync(opts: {
-    name: string;
+    agency: string;
     groups: string[];
     record: Record<string, unknown>;
 }): Promise<CreatedSettingsDataSync> {
     if (!opts.groups.length) throw new Error('Pick at least one channel to share the settings on.');
-    const { data, error } = await server.POST('/api/marti/mission', {
+    const name = settingsDataSyncName(opts.agency);
+    if (missionNameTaken(name, missionNames(await listVisibleMissions()))) {
+        throw new Error(duplicateAgencyMessage(opts.agency));
+    }
+    const { data, error, response } = await server.POST('/api/marti/mission', {
         body: {
-            name: opts.name,
+            name,
             group: opts.groups,
             description: 'Incident Manager shared settings. Owners edit; everyone else reads.',
             keywords: [SHARED_SETTINGS_KEYWORD],
             defaultRole: 'MISSION_READONLY_SUBSCRIBER',
         },
     });
-    if (error || !data) throw new Error(`Could not create the settings DataSync: ${String(error?.message ?? 'no response')}`);
+    if (error || !data) {
+        const message = String(error?.message ?? 'no response');
+        if (isNameConflict(response?.status, message)) throw new Error(duplicateAgencyMessage(opts.agency));
+        throw new Error(`Could not create the settings DataSync: ${message}`);
+    }
 
     const created = { guid: data.guid, name: data.name, token: data.token ?? undefined };
     const supported = await listProperties(propertyClient(created.guid, created.token));

@@ -59,10 +59,10 @@
                     <ul class='list-unstyled small mb-1'>
                         <li
                             v-for='f in group.items'
-                            :key='f.file'
+                            :key='f.ref'
                             class='mb-1'
                         >
-                            {{ f.title }}
+                            {{ checklistLabel(f, allChecklists) }}
                             <button
                                 class='btn btn-outline-primary btn-sm ms-2 py-0'
                                 :disabled='busy'
@@ -330,13 +330,13 @@ import {
 import { buildChecklistLog, pendingLogItems } from '../../../lib/checklistLog.ts';
 import { loadChecklistRuns, logChecklistItems, saveChecklistRun } from '../../../lib/checklistRunStore.ts';
 import { fromLocalInput, toLocalInput } from '../../../lib/ics204a.ts';
-import { loadOwnerToken } from '../../../lib/pluginSettings.ts';
-import type { LibraryTemplateFile } from '../../../lib/templateLibrary.ts';
 import {
-    findTemplateLibrary,
-    listLibraryChecklists,
-    readLibraryTemplate,
-} from '../../../lib/templateLibraryStore.ts';
+    checklistLabel,
+    libraryChecklists,
+    resolveChecklistRefs,
+    type LibraryChecklist,
+} from '../../../lib/templateLibrary.ts';
+import { loadTemplateLibraries, readLibraryTemplate } from '../../../lib/templateLibraryStore.ts';
 
 const { activeMission } = useIncident();
 const mapStore = useMapStore();
@@ -349,25 +349,24 @@ const warnings = ref<string[]>([]);
 const dirty = ref(false);
 const runs = ref<ChecklistRun[]>([]);
 const open = ref<ChecklistRun | null>(null);
-const libraryFiles = ref<LibraryTemplateFile[]>([]);
+/** Checklists in every template library on the user's channels. */
+const allChecklists = ref<LibraryChecklist[]>([]);
 const fileInput = ref<HTMLInputElement | null>(null);
-/** Category of each library checklist, read from its header (#66). File name -> category. */
+/** Category of each library checklist, read from its header (#66). Checklist ref -> category. */
 const fileCategories = ref<Record<string, string>>({});
 
-/** The library checklists this incident's type offers (set in Settings). */
-const available = computed(() => {
-    const wanted = incidentTypeFor(activeMission.value?.incidentType).checklists ?? [];
-    return wanted
-        .map((name) => libraryFiles.value.find((f) => f.file === name))
-        .filter((f): f is LibraryTemplateFile => !!f);
-});
+/** The library checklists this incident's type offers (set in Settings), from whichever library holds them. */
+const available = computed(() => resolveChecklistRefs(
+    incidentTypeFor(activeMission.value?.incidentType).checklists ?? [],
+    allChecklists.value,
+));
 
 /*
  * Grouped under category headings (#66). Headings show only when at least one
  * checklist has a category, so a library without any looks as before.
  */
-const availableGroups = computed(() => groupByCategory(available.value, (f) => fileCategories.value[f.file] ?? ''));
-const showAvailableHeadings = computed(() => available.value.some((f) => fileCategories.value[f.file]));
+const availableGroups = computed(() => groupByCategory(available.value, (f) => fileCategories.value[f.ref] ?? ''));
+const showAvailableHeadings = computed(() => available.value.some((f) => fileCategories.value[f.ref]));
 const runGroups = computed(() => groupByCategory(runs.value, (r) => r.category));
 const showRunHeadings = computed(() => runs.value.some((r) => r.category));
 
@@ -376,10 +375,10 @@ async function loadCategories(): Promise<void> {
     const found: Record<string, string> = {};
     await Promise.all(available.value.map(async (f) => {
         try {
-            const parsed = parseChecklist(await readLibraryTemplate(f), f.title);
-            found[f.file] = 'checklist' in parsed ? parsed.checklist.category : '';
+            const parsed = parseChecklist(await readLibraryTemplate(f.file), f.file.title);
+            found[f.ref] = 'checklist' in parsed ? parsed.checklist.category : '';
         } catch {
-            found[f.file] = '';
+            found[f.ref] = '';
         }
     }));
     fileCategories.value = found;
@@ -407,14 +406,14 @@ async function whoAmI(): Promise<string> {
     }
 }
 
-/** Reload the saved runs and the library's checklists. Never touches an open run. */
+/** Reload the saved runs and the libraries' checklists. Never touches an open run. */
 async function refresh(): Promise<void> {
     const mission = activeMission.value;
     if (loading.value) return;
     error.value = '';
     if (!mission) {
         runs.value = [];
-        libraryFiles.value = [];
+        allChecklists.value = [];
         fileCategories.value = {};
         return;
     }
@@ -425,14 +424,13 @@ async function refresh(): Promise<void> {
         error.value = err instanceof Error ? err.message : String(err);
     }
     try {
-        const library = await findTemplateLibrary();
-        libraryFiles.value = library
-            ? await listLibraryChecklists(library.guid, loadOwnerToken(library.guid))
-            : [];
+        const { listings, errors } = await loadTemplateLibraries();
+        allChecklists.value = libraryChecklists(listings);
         await loadCategories();
+        if (errors.length) error.value ||= `Could not read a template library: ${errors.join('; ')}`;
     } catch (err) {
         // Keep what was listed before; "Start from a file" still works.
-        error.value ||= `Could not read the template library: ${err instanceof Error ? err.message : String(err)}`;
+        error.value ||= `Could not read the template libraries: ${err instanceof Error ? err.message : String(err)}`;
     } finally {
         loading.value = false;
     }
@@ -446,11 +444,11 @@ async function begin(checklist: Checklist, warn: string[]): Promise<void> {
     notice.value = '';
 }
 
-async function onStartFromLibrary(file: LibraryTemplateFile): Promise<void> {
+async function onStartFromLibrary(item: LibraryChecklist): Promise<void> {
     busy.value = true;
     error.value = ''; notice.value = '';
     try {
-        const parsed = parseChecklist(await readLibraryTemplate(file), file.title);
+        const parsed = parseChecklist(await readLibraryTemplate(item.file), item.file.title);
         if ('error' in parsed) {
             error.value = parsed.error;
             return;
@@ -538,7 +536,7 @@ watch(() => activeMission.value?.guid, () => {
     open.value = null;
     dirty.value = false;
     runs.value = [];
-    libraryFiles.value = [];
+    allChecklists.value = [];
     void refresh();
 });
 // Look again each time the Tasks screen is shown, including when it was kept

@@ -27,11 +27,14 @@ import {
     type IncidentTypeDef,
 } from '../lib/incidentTypes.ts';
 import {
+    LOCAL_SETTINGS_PICK,
     chooseSettingsDataSync,
+    duplicateAgencyMessage,
     settingsDataSyncName,
     sharedRecordFromSettings,
     type SettingsDataSync,
 } from '../lib/sharedSettings.ts';
+import { missionNameTaken } from '../lib/dataSyncNames.ts';
 import {
     canEditSettings,
     createSettingsDataSync,
@@ -167,7 +170,7 @@ async function refreshShared(pickGuid?: string): Promise<void> {
             }
         }
         const picked = loadPickedSettingsGuid();
-        if (picked && !found.some((d) => d.guid === picked)) savePickedSettingsGuid(undefined);
+        if (picked && picked !== LOCAL_SETTINGS_PICK && !found.some((d) => d.guid === picked)) savePickedSettingsGuid(undefined);
         const { chosen, ambiguous } = chooseSettingsDataSync(found, picked, inUse?.guid);
         sharedFound.value = found;
         sharedAmbiguous.value = ambiguous;
@@ -209,11 +212,7 @@ async function createShared(groups: string[]): Promise<void> {
     sharedError.value = '';
     try {
         const record = sharedRecordFromSettings(state.value);
-        const created = await createSettingsDataSync({
-            name: settingsDataSyncName(state.value.yourAgency),
-            groups,
-            record,
-        });
+        const created = await createSettingsDataSync({ agency: state.value.yourAgency, groups, record });
         sharedEditable.value = true;
         setShared({
             guid: created.guid,
@@ -239,9 +238,10 @@ async function createShared(groups: string[]): Promise<void> {
 
 /**
  * Create another agency's settings DataSync (#86), for an administrator who
- * sets up several agencies. Starts from the deployment defaults with the
- * agency's name, and leaves the settings in use here untouched. This
- * browser becomes its owner; pick it in the Settings pane to edit it.
+ * sets up several agencies, with or without shared settings of their own.
+ * One per agency. Starts from the deployment defaults with the agency's
+ * name, and leaves the settings in use here untouched. This browser becomes
+ * its owner; pick it in the Settings pane to edit it.
  */
 async function createSharedForAgency(agency: string, groups: string[]): Promise<SettingsDataSync> {
     const name = agency.trim();
@@ -249,12 +249,17 @@ async function createSharedForAgency(agency: string, groups: string[]): Promise<
     sharedBusy.value = true;
     sharedError.value = '';
     try {
+        const settingsName = settingsDataSyncName(name);
+        if (missionNameTaken(settingsName, sharedFound.value.map((d) => d.name))) {
+            throw new Error(duplicateAgencyMessage(name));
+        }
         const record = sharedRecordFromSettings({ ...applyDeploymentDefaults(null), yourAgency: name });
-        const created = await createSettingsDataSync({ name: settingsDataSyncName(name), groups, record });
+        const created = await createSettingsDataSync({ agency: name, groups, record });
         saveOwnerToken(created.guid, created.token);
-        // The new one may fit this user's channels better than the one in
-        // use; keep this user where they are unless they pick it.
-        if (shared.value && !loadPickedSettingsGuid()) savePickedSettingsGuid(shared.value.guid);
+        // The new one may fit this user's channels better than what is in
+        // use (shared or this browser's own); keep this user where they are
+        // unless they pick it.
+        if (!loadPickedSettingsGuid()) savePickedSettingsGuid(shared.value?.guid ?? LOCAL_SETTINGS_PICK);
         const entry = { guid: created.guid, name: created.name, groups, createTime: new Date().toISOString() };
         sharedFound.value = [entry, ...sharedFound.value.filter((d) => d.guid !== created.guid)];
         return entry;

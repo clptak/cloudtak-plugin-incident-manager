@@ -170,17 +170,26 @@ function narrower(a: SettingsDataSync, b: SettingsDataSync): boolean {
 }
 
 /**
- * The DataSync picked by hand in the Settings pane, if still visible. Else
- * the only one; else the narrowest, where one's channels all fall inside
- * another's. When several remain, the one in use now (else the newest) is
- * used for the moment and the choice is ambiguous. Channel count alone says
- * nothing about how many people are on them, so it is never compared.
+ * Saved as the hand pick when an administrator without shared settings sets
+ * up another agency's: this browser keeps its own settings rather than
+ * switching to the new DataSync it can now see.
+ */
+export const LOCAL_SETTINGS_PICK = 'local';
+
+/**
+ * The DataSync picked by hand in the Settings pane, if still visible (or
+ * none, when this browser's own settings were kept). Else the only one;
+ * else the narrowest, where one's channels all fall inside another's. When
+ * several remain, the one in use now (else the newest) is used for the
+ * moment and the choice is ambiguous. Channel count alone says nothing about
+ * how many people are on them, so it is never compared.
  */
 export function chooseSettingsDataSync(
     found: SettingsDataSync[],
     pickedGuid?: string,
     currentGuid?: string,
 ): SettingsChoice {
+    if (pickedGuid === LOCAL_SETTINGS_PICK) return { chosen: null, ambiguous: false };
     const picked = found.find((d) => d.guid === pickedGuid);
     if (picked) return { chosen: picked, ambiguous: false };
     const candidates = found.filter((d) => !found.some((o) => o !== d && narrower(o, d)));
@@ -193,4 +202,12 @@ export function chooseSettingsDataSync(
 export function settingsDataSyncName(agency: string): string {
     const name = agency.trim();
     return name ? `${name} - Incident Manager Settings` : 'Incident Manager Settings';
+}
+
+/** Each agency has one settings DataSync, named after it; this explains a second one being refused. */
+export function duplicateAgencyMessage(agency: string): string {
+    const name = agency.trim();
+    const who = name ? `"${name}"` : 'an unnamed agency';
+    return `Settings for ${who} already exist (${settingsDataSyncName(name)}). Each agency has one settings set: `
+        + 'pick it in the list to edit it, or enter a different agency name.';
 }

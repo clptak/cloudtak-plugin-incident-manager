@@ -7,9 +7,11 @@ import {
     type ResolvedDeployment,
 } from './pluginSettings.ts';
 import {
+    LOCAL_SETTINGS_PICK,
     SHARED_SETTINGS_VERSION_KEY,
     changedProperties,
     chooseSettingsDataSync,
+    duplicateAgencyMessage,
     decodeSharedFile,
     decodeSharedProperties,
     encodeSharedFile,
@@ -126,6 +128,20 @@ test('choose: the in-use one is kept only while it is a candidate', () => {
     // a and b are candidates; state is wider than a, so it is dropped even if in use.
     assert.deepEqual(chooseSettingsDataSync(found, undefined, 'state'), { chosen: found[1], ambiguous: true });
     assert.deepEqual(chooseSettingsDataSync(found, undefined, 'b'), { chosen: found[2], ambiguous: true });
+});
+
+test('choose: keeping this browser\'s own settings wins over any DataSync on the channels', () => {
+    const found = [ds('a', ['A']), ds('b', ['B'])];
+    assert.deepEqual(chooseSettingsDataSync(found, LOCAL_SETTINGS_PICK), { chosen: null, ambiguous: false });
+    assert.deepEqual(chooseSettingsDataSync([ds('a', ['A'])], LOCAL_SETTINGS_PICK, 'a'), { chosen: null, ambiguous: false });
+});
+
+test('one settings set per agency: a second one is explained by name', () => {
+    const message = duplicateAgencyMessage(' Example SO ');
+    assert.match(message, /Settings for "Example SO" already exist/);
+    assert.match(message, /\(Example SO - Incident Manager Settings\)/);
+    assert.match(message, /different agency name/);
+    assert.match(duplicateAgencyMessage(''), /an unnamed agency.*\(Incident Manager Settings\)/);
 });
 
 test('settingsDataSyncName and cache parsing', () => {
