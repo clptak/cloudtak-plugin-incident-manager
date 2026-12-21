@@ -237,7 +237,7 @@
                             class='badge ms-2'
                             :class='l.editable ? "bg-success-lt text-success" : "bg-secondary-lt"'
                         >{{ l.editable ? 'Owner' : 'Read-only' }}</span>
-                        <span class='text-muted ms-2'>{{ l.templates.length }} templates, {{ l.checklists.length }} checklists</span>
+                        <span class='text-muted ms-2'>{{ countText(l.templates.length, 'template') }}, {{ countText(l.checklists.length, 'checklist') }}</span>
                     </li>
                 </ul>
             </template>
@@ -1771,6 +1771,10 @@ async function refreshLibrary(): Promise<void> {
     } finally {
         libraryLoading.value = false;
     }
+}
+
+function countText(n: number, noun: string): string {
+    return `${n} ${noun}${n === 1 ? '' : 's'}`;
 }
 
 async function onCreateLibrary(): Promise<void> {
