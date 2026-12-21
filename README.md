@@ -121,10 +121,26 @@ A DataSync named like *Example County SAR - Incident Manager Settings* is create
 
 - Each computer keeps a copy, so settings still work offline and catch up when the server can be reached again.
 - **Case File Folder** is not shared. It is about where files save on that computer.
-- Several agencies on one TAK Server: each creates its own on its own channels, and people only see the one on their channels. Someone who can see two picks one in the card.
+- Several agencies on one TAK Server: each creates its own on its own channels, and people only see the one on their channels. See [State or regional servers](#state-or-regional-servers-settings-per-agency) below.
 - To stop sharing, delete the DataSync in TAK. Everyone goes back to the settings saved in their own browser.
 - When shared, the settings win over `config.local.ts` (below). A setting the shared DataSync does not have still falls back to `config.local.ts`.
 - For troubleshooting: Incident Manager finds the DataSync by the keyword `im-settings`, not by its name, so renaming it is fine. On TAK Server 5.9+ each setting is stored as a Mission Property; older servers get an `incident-manager-settings.json` file on the DataSync.
+
+#### State or regional servers: settings per agency
+
+On a server shared by several agencies, an administrator can set up each agency's settings, so its members get them without typing anything:
+
+1. Open Settings. If no Shared Settings are in use yet, create your own first (above).
+2. In the Shared Settings card, open **Set up settings for another agency**.
+3. Enter the agency's name, tick **only that agency's management channel**, and click **Create agency settings**. You must be on that channel yourself. You become its owner; the settings in use on your computer do not change.
+4. Pick the new DataSync in the card's list to fill in that agency's settings, then pick your own again.
+
+Which settings a person gets:
+
+- Settings they picked in the card's list always win on that computer.
+- Otherwise, if only one settings DataSync is on their channels, that one.
+- Otherwise, if one DataSync's channels all fall inside another's (an agency's channel inside a statewide one), the agency's wins.
+- Otherwise (for example someone on two agencies' channels), the card asks them to pick, and remembers the choice.
 
 ### Incident types
 

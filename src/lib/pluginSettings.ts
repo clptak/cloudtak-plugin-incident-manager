@@ -639,6 +639,34 @@ export function saveOwnerToken(guid: string, token: string | undefined): void {
 }
 
 /**
+ * The settings DataSync the user picked by hand in the Settings pane (#86).
+ * Kept apart from the shared-settings copy, which also holds automatic
+ * choices: only a hand pick should override the channel-based choice.
+ */
+export const SHARED_SETTINGS_PICK_KEY = 'incident-manager:shared-settings-pick';
+
+export function loadPickedSettingsGuid(): string | undefined {
+    const storage = readStorage();
+    if (!storage) return undefined;
+    try {
+        return storage.getItem(SHARED_SETTINGS_PICK_KEY) || undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+export function savePickedSettingsGuid(guid: string | undefined): void {
+    const storage = readStorage();
+    if (!storage) return;
+    try {
+        if (guid) storage.setItem(SHARED_SETTINGS_PICK_KEY, guid);
+        else storage.removeItem(SHARED_SETTINGS_PICK_KEY);
+    } catch {
+        // quota / private mode
+    }
+}
+
+/**
  * The settings in effect: the shared DataSync's when this browser is
  * connected to one (its saved copy, so this works offline), else this
  * browser's own saved settings.
