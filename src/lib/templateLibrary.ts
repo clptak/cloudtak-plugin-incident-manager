@@ -73,6 +73,44 @@ export function libraryDataSyncs(missions: unknown): LibraryDataSync[] {
     return found.sort((a, b) => b.createTime.localeCompare(a.createTime));
 }
 
+/** Library GUIDs as saved on the agency's settings: strings only, trimmed, lower case, each once. */
+export function normalizeLibraryGuids(raw: unknown): string[] {
+    if (!Array.isArray(raw)) return [];
+    const guids: string[] = [];
+    for (const item of raw) {
+        if (typeof item !== 'string') continue;
+        const guid = item.trim().toLowerCase();
+        if (guid && !guids.includes(guid)) guids.push(guid);
+    }
+    return guids;
+}
+
+/**
+ * The libraries Import and Save use: the agency's linked ones, or every
+ * visible one when none are linked (servers set up before links keep
+ * working). `missing` lists linked GUIDs that are not among the visible
+ * libraries: deleted, or not on this user's channels.
+ */
+export function linkedLibraries(
+    visible: LibraryDataSync[],
+    linked: readonly string[],
+): { libraries: LibraryDataSync[]; missing: string[] } {
+    const guids = normalizeLibraryGuids(linked);
+    if (!guids.length) return { libraries: visible, missing: [] };
+    const seen = new Set(visible.map((l) => l.guid.toLowerCase()));
+    return {
+        libraries: visible.filter((l) => guids.includes(l.guid.toLowerCase())),
+        missing: guids.filter((g) => !seen.has(g)),
+    };
+}
+
+/** Link or unlink one library, keeping the others in order. */
+export function toggleLibraryLink(linked: readonly string[], guid: string, on: boolean): string[] {
+    const id = guid.trim().toLowerCase();
+    const kept = normalizeLibraryGuids(linked).filter((g) => g !== id);
+    return on && id ? [...kept, id] : kept;
+}
+
 /**
  * Read every library, keeping the order given (newest first). A library that
  * can't be read is left out and named in `errors`, so one broken library

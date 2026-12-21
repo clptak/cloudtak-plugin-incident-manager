@@ -8,12 +8,15 @@ import {
     libraryChecklists,
     libraryDataSyncName,
     libraryDataSyncs,
+    linkedLibraries,
+    normalizeLibraryGuids,
     parseChecklistRef,
     resolveChecklistRef,
     resolveChecklistRefs,
     templateFileName,
     templateFilesIn,
     toggleChecklistRef,
+    toggleLibraryLink,
     unresolvedChecklistRefs,
     type LibraryDataSync,
     type LibraryListing,
@@ -36,6 +39,45 @@ test('only DataSyncs marked as template libraries are found, newest first', () =
     assert.deepEqual(list.map((l) => l.guid), ['c', 'a']);
     assert.deepEqual(list.map((l) => l.groups), [['A'], []]);
     assert.deepEqual(libraryDataSyncs(undefined), []);
+});
+
+const LIB_A = 'aaaaaaaa-0000-4000-8000-000000000001';
+const LIB_B = 'bbbbbbbb-0000-4000-8000-000000000002';
+const LIB_GONE = 'cccccccc-0000-4000-8000-000000000003';
+
+function visibleLib(guid: string, name: string): LibraryDataSync {
+    return { guid, name, groups: [], createTime: '' };
+}
+
+test('library links: strings only, trimmed, lower case, each once', () => {
+    assert.deepEqual(normalizeLibraryGuids([` ${LIB_A.toUpperCase()} `, LIB_A, 3, '', LIB_B]), [LIB_A, LIB_B]);
+    assert.deepEqual(normalizeLibraryGuids('nope'), []);
+    assert.deepEqual(normalizeLibraryGuids(undefined), []);
+});
+
+test('no links: every visible library is used, nothing is missing', () => {
+    const visible = [visibleLib(LIB_B, 'B'), visibleLib(LIB_A, 'A')];
+    assert.deepEqual(linkedLibraries(visible, []), { libraries: visible, missing: [] });
+});
+
+test('links: only linked libraries, in visible (newest first) order; unseen links are missing', () => {
+    const visible = [visibleLib(LIB_B.toUpperCase(), 'B'), visibleLib(LIB_A, 'A'), visibleLib('dddddddd-0000-4000-8000-000000000004', 'Other')];
+    const { libraries, missing } = linkedLibraries(visible, [LIB_A, LIB_GONE, LIB_B]);
+    assert.deepEqual(libraries.map((l) => l.name), ['B', 'A']);
+    assert.deepEqual(missing, [LIB_GONE]);
+});
+
+test('links: when every linked library is gone, none are shown and all are flagged', () => {
+    const visible = [visibleLib(LIB_A, 'A')];
+    assert.deepEqual(linkedLibraries(visible, [LIB_GONE]), { libraries: [], missing: [LIB_GONE] });
+});
+
+test('toggleLibraryLink adds once and removes in any case', () => {
+    const on = toggleLibraryLink([LIB_A], LIB_B.toUpperCase(), true);
+    assert.deepEqual(on, [LIB_A, LIB_B]);
+    assert.deepEqual(toggleLibraryLink(on, LIB_B, true), [LIB_A, LIB_B]);
+    assert.deepEqual(toggleLibraryLink(on, LIB_A.toUpperCase(), false), [LIB_B]);
+    assert.deepEqual(toggleLibraryLink([LIB_A], LIB_A, false), []);
 });
 
 test('template files are listed once per name, newest first', () => {

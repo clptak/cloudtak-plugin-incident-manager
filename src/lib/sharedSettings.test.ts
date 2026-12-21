@@ -50,6 +50,26 @@ test('properties round trip back to the same settings', () => {
     assert.deepEqual(settings.eventIcons, { default: { type: 'a-f-G' } });
 });
 
+test('linked template libraries are one Mission Property and read back normalized', () => {
+    const s = defaultPluginSettings();
+    const guid = 'aaaaaaaa-0000-4000-8000-000000000001';
+    s.templateLibraryGuids = [guid.toUpperCase(), guid, ' '];
+    const props = encodeSharedProperties(sharedRecordFromSettings(s));
+    assert.equal(props.get('im.settings.templateLibraryGuids'), JSON.stringify([guid]));
+    const back = decodeSharedProperties([...props].map(([key, value]) => ({ key, value })));
+    assert.deepEqual(applyDeploymentDefaults(back.record, NO_DEPLOYMENT).templateLibraryGuids, [guid]);
+    assert.deepEqual(applyDeploymentDefaults({}, NO_DEPLOYMENT).templateLibraryGuids, []);
+    assert.deepEqual(decodeSharedFile(encodeSharedFile(back.record)).templateLibraryGuids, [guid]);
+});
+
+test('linking a library changes only that property', () => {
+    const before = encodeSharedProperties(sharedRecordFromSettings(defaultPluginSettings()));
+    const next = defaultPluginSettings();
+    next.templateLibraryGuids = ['aaaaaaaa-0000-4000-8000-000000000001'];
+    const after = encodeSharedProperties(sharedRecordFromSettings(next));
+    assert.deepEqual(changedProperties(before, after).map(([key]) => key), ['im.settings.templateLibraryGuids']);
+});
+
 test('decode skips other keys and reports unreadable values', () => {
     const back = decodeSharedProperties([
         { key: 'meta.schema', value: '1' },

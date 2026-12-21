@@ -227,7 +227,7 @@
                     </div>
                 </template>
                 <div
-                    v-else
+                    v-else-if='!libraryMissing.length'
                     class='text-muted'
                 >
                     No template library set up. Create one in Settings to share templates.
@@ -237,6 +237,14 @@
                     class='text-warning'
                 >
                     Could not read: {{ libraryErrors.join('; ') }}
+                </div>
+                <div
+                    v-if='libraryMissing.length'
+                    class='text-warning'
+                >
+                    {{ libraryMissing.length === 1 ? 'A library linked' : `${libraryMissing.length} libraries linked` }}
+                    to your agency {{ libraryMissing.length === 1 ? 'is' : 'are' }} missing or not on your
+                    channels ({{ libraryMissing.join(', ') }}). Check the channels in Settings.
                 </div>
                 <button
                     class='btn btn-link btn-sm'
@@ -1352,7 +1360,7 @@ import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { TablerBorder, TablerInlineAlert, TablerInput } from '@tak-ps/vue-tabler';
 import { useIncident } from '../../../composables/useIncident.ts';
-import { incidentTypeFor } from '../../../composables/usePluginSettings.ts';
+import { incidentTypeFor, linkedTemplateLibraryGuids } from '../../../composables/usePluginSettings.ts';
 import type { OpPeriodRegistryEntry } from '../../../domain/entities.ts';
 import {
     buildIapSections,
@@ -1607,9 +1615,11 @@ async function onTemplateChosen(event: Event): Promise<void> {
 }
 
 const importOpen = ref(false);
-/** Every template library on the user's channels, newest first. */
+/** The agency's linked template libraries (else every one on the user's channels), newest first. */
 const libraries = ref<LibraryListing[]>([]);
 const libraryErrors = ref<string[]>([]);
+/** Linked libraries that are missing or not on the user's channels. */
+const libraryMissing = ref<string[]>([]);
 const libraryLoading = ref(false);
 const editableLibraries = computed(() => libraries.value.filter((l) => l.editable));
 const libraryCanAdd = computed(() => editableLibraries.value.length > 0);
@@ -1617,12 +1627,14 @@ const libraryCanAdd = computed(() => editableLibraries.value.length > 0);
 async function loadLibrary(quiet = false): Promise<void> {
     libraryLoading.value = true;
     try {
-        const loaded = await loadTemplateLibraries();
+        const loaded = await loadTemplateLibraries(linkedTemplateLibraryGuids());
         libraries.value = loaded.listings;
         libraryErrors.value = loaded.errors;
+        libraryMissing.value = loaded.missing;
     } catch (err) {
         libraries.value = [];
         libraryErrors.value = [];
+        libraryMissing.value = [];
         if (!quiet) error.value = err instanceof Error ? err.message : String(err);
     } finally {
         libraryLoading.value = false;

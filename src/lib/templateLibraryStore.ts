@@ -17,6 +17,7 @@ import {
     TEMPLATE_LIBRARY_KEYWORD,
     collectLibraries,
     libraryDataSyncs,
+    linkedLibraries,
     templateFileName,
     type LibraryDataSync,
     type LibraryListing,
@@ -37,13 +38,26 @@ async function libraryContents(guid: string, token?: string): Promise<unknown> {
     return data.contents;
 }
 
+export interface LoadedLibraries {
+    listings: LibraryListing[];
+    /** Libraries that could not be read. */
+    errors: string[];
+    /** Every library on the user's channels, linked or not. */
+    visible: LibraryDataSync[];
+    /** Linked GUIDs not on the user's channels. */
+    missing: string[];
+}
+
 /**
- * Every visible library with its templates and checklists (#18), and
- * whether this user can add to it. Libraries that can't be read are named
- * in `errors`.
+ * The libraries in use, with their templates and checklists (#18), and
+ * whether this user can add to each: the agency's linked libraries, or
+ * every visible one when `linked` is empty. Libraries that can't be read
+ * are named in `errors`.
  */
-export async function loadTemplateLibraries(): Promise<{ listings: LibraryListing[]; errors: string[] }> {
-    return collectLibraries(await findTemplateLibraries(), async (library) => {
+export async function loadTemplateLibraries(linked: readonly string[] = []): Promise<LoadedLibraries> {
+    const visible = await findTemplateLibraries();
+    const { libraries, missing } = linkedLibraries(visible, linked);
+    const { listings, errors } = await collectLibraries(libraries, async (library) => {
         const token = loadOwnerToken(library.guid);
         const [contents, editable] = await Promise.all([
             libraryContents(library.guid, token),
@@ -51,6 +65,7 @@ export async function loadTemplateLibraries(): Promise<{ listings: LibraryListin
         ]);
         return { contents, editable };
     });
+    return { listings, errors, visible, missing };
 }
 
 export function readLibraryTemplate(file: LibraryTemplateFile): Promise<string> {

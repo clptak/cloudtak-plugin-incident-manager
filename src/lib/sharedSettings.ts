@@ -18,6 +18,7 @@ import {
 import { normalizeIncidentTypes } from './incidentTypes.ts';
 import { normalizePersonnel } from './personnel.ts';
 import { normalizeSubjectProfiles } from './subjectProfiles.ts';
+import { normalizeLibraryGuids } from './templateLibrary.ts';
 
 export const SHARED_SETTINGS_KEYWORD = 'im-settings';
 export const SHARED_SETTINGS_PREFIX = 'im.settings.';
@@ -41,6 +42,7 @@ export const SHARED_SETTING_FIELDS = [
     'cadUtcOffset',
     'eventIcons',
     'incidentTypes',
+    'templateLibraryGuids',
 ] as const satisfies readonly (keyof PluginSettings)[];
 
 type SharedField = typeof SHARED_SETTING_FIELDS[number];
@@ -62,6 +64,7 @@ export function sharedRecordFromSettings(settings: PluginSettings): Record<Share
         cadUtcOffset: parseCadUtcOffset(settings.cadUtcOffset),
         eventIcons: parseEventIcons(settings.eventIcons),
         incidentTypes: normalizeIncidentTypes(settings.incidentTypes),
+        templateLibraryGuids: normalizeLibraryGuids(settings.templateLibraryGuids),
     };
 }
 

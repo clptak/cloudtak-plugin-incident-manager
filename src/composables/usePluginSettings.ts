@@ -50,6 +50,7 @@ import {
     subjectProfileEnumOptions,
 } from '../lib/subjectProfiles.ts';
 import { resolveWisarUrl } from '../lib/wisar.ts';
+import { normalizeLibraryGuids } from '../lib/templateLibrary.ts';
 
 const BUNDLED_LPB_TABLE = bundledAzlpb as AzlpbEntry[];
 
@@ -90,6 +91,7 @@ function normalize(next: PluginSettings): PluginSettings {
         cadUtcOffset: parseCadUtcOffset(next.cadUtcOffset),
         eventIcons: parseEventIcons(next.eventIcons),
         incidentTypes: normalizeIncidentTypes(next.incidentTypes),
+        templateLibraryGuids: normalizeLibraryGuids(next.templateLibraryGuids),
     };
 }
 
@@ -279,6 +281,14 @@ export function incidentTypeFor(slug: string | null | undefined): IncidentTypeDe
     return incidentTypeDef(slug, state.value.incidentTypes);
 }
 
+/**
+ * Template libraries linked to the agency in effect; empty means every
+ * visible library. Reactive inside computed(); does not start a refresh.
+ */
+export function linkedTemplateLibraryGuids(): string[] {
+    return state.value.templateLibraryGuids;
+}
+
 export function usePluginSettings() {
     if (!refreshStarted) {
         refreshStarted = true;
@@ -384,6 +394,11 @@ export function usePluginSettings() {
         persist({ ...state.value, incidentTypes: types });
     }
 
+    /** Link the agency to these template libraries; empty uses every visible library. */
+    function setTemplateLibraryGuids(guids: string[]): void {
+        persist({ ...state.value, templateLibraryGuids: guids });
+    }
+
     /** How an incident of this slug behaves (search tools, subject profile, ICS 207/209). */
     function typeDef(slug: string | null | undefined): IncidentTypeDef {
         return incidentTypeDef(slug, state.value.incidentTypes);
@@ -429,6 +444,8 @@ export function usePluginSettings() {
         incidentTypes,
         incidentTypesCustom,
         setIncidentTypes,
+        templateLibraryGuids: computed(() => state.value.templateLibraryGuids),
+        setTemplateLibraryGuids,
         typeDef,
         enumOptions,
         shared: computed(() => shared.value),
