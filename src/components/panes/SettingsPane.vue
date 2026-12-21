@@ -217,10 +217,25 @@
                 Looking for template libraries…
             </p>
             <template v-else-if='libraries.length'>
-                <p class='small mb-1'>
-                    Everyone sees the templates of every library on their channels, under the
-                    library's name. Pick one from <em>Import template</em> in an IAP; owners add
-                    templates with <em>Save to library</em>.
+                <p
+                    v-if='templateLibraryGuids.length'
+                    class='small mb-1'
+                >
+                    <em>Import template</em> and <em>Save to library</em> in an IAP use the
+                    libraries linked to {{ agencyLabel }}.
+                    <template v-if='!settingsLocked'>
+                        Untick every library to use all of them again.
+                    </template>
+                </p>
+                <p
+                    v-else
+                    class='small mb-1'
+                >
+                    No library is linked to {{ agencyLabel }}, so everyone sees the templates of
+                    every library on their channels, under the library's name.
+                    <template v-if='!settingsLocked'>
+                        Tick the libraries that belong to {{ agencyLabel }} to use only those.
+                    </template>
                 </p>
                 <ul class='list-unstyled small mb-2'>
                     <li
@@ -228,6 +243,19 @@
                         :key='l.library.guid'
                         class='mb-1'
                     >
+                        <label
+                            v-if='!settingsLocked'
+                            class='form-check form-check-inline mb-0 me-1'
+                            :title='`Use ${l.library.name} for ${agencyLabel}`'
+                        >
+                            <input
+                                type='checkbox'
+                                class='form-check-input'
+                                :aria-label='`Link ${l.library.name} to ${agencyLabel}`'
+                                :checked='libraryLinked(l.library.guid)'
+                                @change='onToggleLibraryLink(l.library.guid, ($event.target as HTMLInputElement).checked)'
+                            >
+                        </label>
                         <strong>{{ l.library.name }}</strong>
                         <span
                             v-if='l.library.groups.length'
@@ -237,6 +265,10 @@
                             class='badge ms-2'
                             :class='l.editable ? "bg-success-lt text-success" : "bg-secondary-lt"'
                         >{{ l.editable ? 'Owner' : 'Read-only' }}</span>
+                        <span
+                            v-if='libraryLinked(l.library.guid)'
+                            class='badge bg-azure-lt ms-1'
+                        >Linked</span>
                         <span class='text-muted ms-2'>{{ countText(l.templates.length, 'template') }}, {{ countText(l.checklists.length, 'checklist') }}</span>
                     </li>
                 </ul>
@@ -249,6 +281,26 @@
                 safety, standing assignments) with everyone on the channels you pick.
                 Only you, its owner, can add templates.
             </p>
+            <div
+                v-if='!libraryLoading && missingLibraries.length'
+                class='small text-warning mb-2'
+            >
+                <div
+                    v-for='guid in missingLibraries'
+                    :key='guid'
+                >
+                    A library linked to {{ agencyLabel }} ({{ guid }}) is missing or not on your
+                    channels, so its templates are not shown.
+                    <button
+                        v-if='!settingsLocked'
+                        type='button'
+                        class='btn btn-link btn-sm p-0 align-baseline'
+                        @click='onToggleLibraryLink(guid, false)'
+                    >
+                        Unlink
+                    </button>
+                </div>
+            </div>
             <details
                 v-if='!libraryLoading'
                 :open='!libraries.length'
@@ -1619,11 +1671,14 @@ import {
     checklistLabel,
     libraryChecklists,
     libraryDataSyncName,
+    linkedLibraries,
     parseChecklistRef,
     resolveChecklistRef,
     toggleChecklistRef,
+    toggleLibraryLink,
     unresolvedChecklistRefs,
     type LibraryChecklist,
+    type LibraryDataSync,
     type LibraryListing,
 } from '../../lib/templateLibrary.ts';
 import { freeMissionName, missionNameTaken } from '../../lib/dataSyncNames.ts';
@@ -1726,6 +1781,8 @@ const {
     incidentTypes,
     incidentTypesCustom,
     setIncidentTypes,
+    templateLibraryGuids,
+    setTemplateLibraryGuids,
     shared,
     sharedEditable,
     sharedFound,
@@ -1741,6 +1798,8 @@ const {
 // ── IAP template libraries (ADR-005) ──
 const libraries = ref<LibraryListing[]>([]);
 const libraryReadErrors = ref<string[]>([]);
+/** Every library on the user's channels, including any that could not be read. */
+const visibleLibraries = ref<LibraryDataSync[]>([]);
 const libraryLoading = ref(true);
 const libraryBusy = ref(false);
 const libraryError = ref('');
@@ -1760,6 +1819,7 @@ async function refreshLibrary(): Promise<void> {
         const [loaded, names] = await Promise.all([loadTemplateLibraries(), visibleMissionNames()]);
         libraries.value = loaded.listings;
         libraryReadErrors.value = loaded.errors;
+        visibleLibraries.value = loaded.visible;
         takenNames.value = names;
         if (!libraryName.value.trim() || libraryNameTaken.value) {
             libraryName.value = freeMissionName(libraryDataSyncName(yourAgency.value), names);
@@ -1767,10 +1827,22 @@ async function refreshLibrary(): Promise<void> {
     } catch (err) {
         libraries.value = [];
         libraryReadErrors.value = [];
+        visibleLibraries.value = [];
         libraryError.value = err instanceof Error ? err.message : String(err);
     } finally {
         libraryLoading.value = false;
     }
+}
+
+const agencyLabel = computed(() => yourAgency.value.trim() || 'this agency');
+const missingLibraries = computed(() => linkedLibraries(visibleLibraries.value, templateLibraryGuids.value).missing);
+
+function libraryLinked(guid: string): boolean {
+    return templateLibraryGuids.value.includes(guid.toLowerCase());
+}
+
+function onToggleLibraryLink(guid: string, on: boolean): void {
+    setTemplateLibraryGuids(toggleLibraryLink(templateLibraryGuids.value, guid, on));
 }
 
 function countText(n: number, noun: string): string {
@@ -1781,7 +1853,9 @@ async function onCreateLibrary(): Promise<void> {
     libraryBusy.value = true;
     libraryError.value = '';
     try {
-        await createTemplateLibrary({ name: libraryName.value, groups: libraryGroups.value });
+        const created = await createTemplateLibrary({ name: libraryName.value, groups: libraryGroups.value });
+        // With links in place an unlinked library would be invisible to Import and Save.
+        if (templateLibraryGuids.value.length && !settingsLocked.value) onToggleLibraryLink(created.guid, true);
         libraryGroups.value = [];
         libraryName.value = '';
         libraryPickerKey.value += 1;

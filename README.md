@@ -143,6 +143,8 @@ Which settings a person gets:
 - Otherwise, if one DataSync's channels all fall inside another's (an agency's channel inside a statewide one), the agency's wins.
 - Otherwise (for example someone on two agencies' channels), the card asks them to pick, and remembers the choice.
 
+Each agency can also have its own IAP template libraries. With the agency's settings in use, an owner ticks the libraries that belong to it in the **IAP Template Libraries** card. *Import template* and *Save to library* then use only those. With none ticked, everyone sees every library on their channels. A ticked library that was deleted, or isn't on someone's channels, is flagged in Settings and in *Import template*.
+
 ### Incident types
 
 The buttons under **Incident Type** on Create Incident (DataSync) come from Settings → **Incident Types**. Out of the box they are Search, Rescue, Recovery, Evidence, Wildland Fire, Disaster and Other. An agency can rename them, drag them into any order, remove them, or add its own (for example *Warrant Service* or *Barricade*), then click **Save**. With [Shared Settings](#shared-settings-one-set-of-settings-for-your-whole-team), the list is the same for the whole team.
