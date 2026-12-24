@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+    entryForAnotherAuthor,
     TIMELINE_SOURCE,
     logTimelineEntry,
     pickTimelineEvent,
@@ -152,4 +153,25 @@ test('logTimelineEntry: defaults to a comment; empty logs are skipped', () => {
     assert.equal(e?.body, 'Caller reports lights');
     assert.equal(logTimelineEntry({ logId: 'L3', content: '  ' }), null);
     assert.equal(logTimelineEntry({ logId: '', content: 'x' }), null);
+});
+
+test('entryForAnotherAuthor: a log edit gets its own row keyed to the editor', () => {
+    const e = logTimelineEntry({ logId: 'L9', content: 'Edited text' }, 'BRAVO-2');
+    assert.ok(e);
+    const own = entryForAnotherAuthor(e, ' bravo@example.org ');
+    assert.ok(own);
+    assert.equal(own.external_id, 'log:L9:by:bravo@example.org');
+    assert.equal(own.body, 'Edited text');
+    assert.equal(own.author, 'BRAVO-2');
+    assert.equal(own.metadata.editOf, 'log:L9');
+    assert.equal(e.external_id, 'log:L9', 'the original entry is not changed');
+});
+
+test('entryForAnotherAuthor: phases, statuses and unknown editors are skipped', () => {
+    const log = logTimelineEntry({ logId: 'L9', content: 'x' });
+    assert.ok(log);
+    assert.equal(entryForAnotherAuthor(log, ''), null);
+    assert.equal(entryForAnotherAuthor({ ...log, external_id: 'log:L9:by:a@b' }, 'c@d'), null);
+    assert.equal(entryForAnotherAuthor({ ...log, external_id: 'wa:A1:started' }, 'c@d'), null);
+    assert.equal(entryForAnotherAuthor({ ...log, external_id: 'ra:R1:have' }, 'c@d'), null);
 });
