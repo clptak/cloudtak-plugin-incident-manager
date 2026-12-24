@@ -8,6 +8,10 @@
  *   wa:<id>:created|started|completed   work assignment lifecycle
  *   ra:<id>:added|<status>              resource added / status change
  *   log:<DataSync log id>               a narrative DataSync log
+ *   log:<id>:by:<username>              the same log as edited by someone else
+ *
+ * From CloudTAK 14.21.3 only the author (or an admin) may rewrite a keyed row;
+ * anyone else gets 403. See entryForAnotherAuthor.
  */
 
 /** CloudTAK's timeline entry types (api/common/enums.ts CoreEntityTimeline_Type). */
@@ -224,5 +228,26 @@ export function logTimelineEntry(log: LogTimelineInput, author = ''): TimelineEn
             keywords: log.keywords?.length ? log.keywords : undefined,
         }),
         external_id: `log:${log.logId}`,
+    };
+}
+
+// ── rows someone else wrote (CloudTAK 14.21.3+) ─────────────────────────
+
+/** CloudTAK's answer when a user rewrites a timeline row another user wrote. */
+export const TIMELINE_AUTHOR_CONFLICT = 403;
+
+/**
+ * What to write when `entry` was refused because another user wrote its row.
+ * A log edit gets its own row keyed to the editor, which their later edits
+ * update, so the edit is not lost. A re-sent phase or status returns null:
+ * the row already there records the same thing.
+ */
+export function entryForAnotherAuthor(entry: TimelineEntry, editor: string): TimelineEntry | null {
+    const who = editor.trim();
+    if (!who || !/^log:[^:]+$/.test(entry.external_id)) return null;
+    return {
+        ...entry,
+        metadata: { ...entry.metadata, editOf: entry.external_id },
+        external_id: `${entry.external_id}:by:${who}`,
     };
 }
