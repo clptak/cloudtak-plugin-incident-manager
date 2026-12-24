@@ -1,7 +1,9 @@
 import { computed, ref } from 'vue';
 import bundledAzlpb from '../data/azlpb_table.json';
 import {
+    applyDeploymentDefaults,
     deploymentSubjectProfiles,
+    loadPickedSettingsGuid,
     loadPluginSettings,
     loadOwnerToken,
     loadSharedSettingsCache,
@@ -10,6 +12,7 @@ import {
     parseEventIcons,
     parseWisarUrl,
     resolveDeployment,
+    savePickedSettingsGuid,
     savePluginSettings,
     saveOwnerToken,
     saveSharedSettingsCache,
@@ -24,11 +27,14 @@ import {
     type IncidentTypeDef,
 } from '../lib/incidentTypes.ts';
 import {
+    LOCAL_SETTINGS_PICK,
     chooseSettingsDataSync,
+    duplicateAgencyMessage,
     settingsDataSyncName,
     sharedRecordFromSettings,
     type SettingsDataSync,
 } from '../lib/sharedSettings.ts';
+import { missionNameTaken } from '../lib/dataSyncNames.ts';
 import {
     canEditSettings,
     createSettingsDataSync,
@@ -44,6 +50,7 @@ import {
     subjectProfileEnumOptions,
 } from '../lib/subjectProfiles.ts';
 import { resolveWisarUrl } from '../lib/wisar.ts';
+import { normalizeLibraryGuids } from '../lib/templateLibrary.ts';
 
 const BUNDLED_LPB_TABLE = bundledAzlpb as AzlpbEntry[];
 
@@ -61,6 +68,8 @@ const shared = ref<SharedSettingsCache | null>(loadSharedSettingsCache());
 const sharedEditable = ref(!!loadOwnerToken(shared.value?.guid));
 /** Every settings DataSync on the user's channels (more than one: the user picks). */
 const sharedFound = ref<SettingsDataSync[]>([]);
+/** Several agencies' settings fit this user equally well and none was picked by hand (#86). */
+const sharedAmbiguous = ref(false);
 const sharedBusy = ref(false);
 const sharedError = ref('');
 let refreshStarted = false;
@@ -82,6 +91,7 @@ function normalize(next: PluginSettings): PluginSettings {
         cadUtcOffset: parseCadUtcOffset(next.cadUtcOffset),
         eventIcons: parseEventIcons(next.eventIcons),
         incidentTypes: normalizeIncidentTypes(next.incidentTypes),
+        templateLibraryGuids: normalizeLibraryGuids(next.templateLibraryGuids),
     };
 }
 
@@ -147,22 +157,25 @@ function readOnlyMessage(name: string): string {
 async function refreshShared(pickGuid?: string): Promise<void> {
     sharedBusy.value = true;
     sharedError.value = '';
+    if (pickGuid) savePickedSettingsGuid(pickGuid);
     try {
         const found = await findSettingsDataSyncs();
-        const wanted = pickGuid ?? shared.value?.guid;
-        let chosen = chooseSettingsDataSync(found, wanted);
         // The list can leave out a DataSync that is still there (TAK list
         // filters); before switching away, check the one in use directly.
-        if (shared.value && wanted === shared.value.guid && chosen?.guid !== wanted) {
+        const inUse = shared.value;
+        if (inUse && !found.some((d) => d.guid === inUse.guid)) {
             try {
-                await loadSharedSettings(shared.value.guid, loadOwnerToken(shared.value.guid));
-                chosen = { guid: shared.value.guid, name: shared.value.name, groups: [], createTime: '' };
-                found.unshift(chosen);
+                await loadSharedSettings(inUse.guid, loadOwnerToken(inUse.guid));
+                found.push({ guid: inUse.guid, name: inUse.name, groups: [], createTime: '' });
             } catch {
                 // really gone or unreachable: fall through
             }
         }
+        const picked = loadPickedSettingsGuid();
+        if (picked && picked !== LOCAL_SETTINGS_PICK && !found.some((d) => d.guid === picked)) savePickedSettingsGuid(undefined);
+        const { chosen, ambiguous } = chooseSettingsDataSync(found, picked, inUse?.guid);
         sharedFound.value = found;
+        sharedAmbiguous.value = ambiguous;
         if (!chosen) {
             if (shared.value) {
                 sharedError.value = `${shared.value.name} is no longer on your channels, so this browser's own settings are in use.`;
@@ -201,11 +214,7 @@ async function createShared(groups: string[]): Promise<void> {
     sharedError.value = '';
     try {
         const record = sharedRecordFromSettings(state.value);
-        const created = await createSettingsDataSync({
-            name: settingsDataSyncName(state.value.yourAgency),
-            groups,
-            record,
-        });
+        const created = await createSettingsDataSync({ agency: state.value.yourAgency, groups, record });
         sharedEditable.value = true;
         setShared({
             guid: created.guid,
@@ -215,10 +224,47 @@ async function createShared(groups: string[]): Promise<void> {
             ownerToken: created.token,
             syncedAt: new Date().toISOString(),
         });
+        savePickedSettingsGuid(created.guid);
+        sharedAmbiguous.value = false;
         sharedFound.value = [
             { guid: created.guid, name: created.name, groups, createTime: new Date().toISOString() },
             ...sharedFound.value.filter((d) => d.guid !== created.guid),
         ];
+    } catch (err) {
+        sharedError.value = errorText(err);
+        throw err;
+    } finally {
+        sharedBusy.value = false;
+    }
+}
+
+/**
+ * Create another agency's settings DataSync (#86), for an administrator who
+ * sets up several agencies, with or without shared settings of their own.
+ * One per agency. Starts from the deployment defaults with the agency's
+ * name, and leaves the settings in use here untouched. This browser becomes
+ * its owner; pick it in the Settings pane to edit it.
+ */
+async function createSharedForAgency(agency: string, groups: string[]): Promise<SettingsDataSync> {
+    const name = agency.trim();
+    if (!name) throw new Error('Enter the agency name.');
+    sharedBusy.value = true;
+    sharedError.value = '';
+    try {
+        const settingsName = settingsDataSyncName(name);
+        if (missionNameTaken(settingsName, sharedFound.value.map((d) => d.name))) {
+            throw new Error(duplicateAgencyMessage(name));
+        }
+        const record = sharedRecordFromSettings({ ...applyDeploymentDefaults(null), yourAgency: name });
+        const created = await createSettingsDataSync({ agency: name, groups, record });
+        saveOwnerToken(created.guid, created.token);
+        // The new one may fit this user's channels better than what is in
+        // use (shared or this browser's own); keep this user where they are
+        // unless they pick it.
+        if (!loadPickedSettingsGuid()) savePickedSettingsGuid(shared.value?.guid ?? LOCAL_SETTINGS_PICK);
+        const entry = { guid: created.guid, name: created.name, groups, createTime: new Date().toISOString() };
+        sharedFound.value = [entry, ...sharedFound.value.filter((d) => d.guid !== created.guid)];
+        return entry;
     } catch (err) {
         sharedError.value = errorText(err);
         throw err;
@@ -233,6 +279,14 @@ async function createShared(groups: string[]): Promise<void> {
  */
 export function incidentTypeFor(slug: string | null | undefined): IncidentTypeDef {
     return incidentTypeDef(slug, state.value.incidentTypes);
+}
+
+/**
+ * Template libraries linked to the agency in effect; empty means every
+ * visible library. Reactive inside computed(); does not start a refresh.
+ */
+export function linkedTemplateLibraryGuids(): string[] {
+    return state.value.templateLibraryGuids;
 }
 
 export function usePluginSettings() {
@@ -340,6 +394,11 @@ export function usePluginSettings() {
         persist({ ...state.value, incidentTypes: types });
     }
 
+    /** Link the agency to these template libraries; empty uses every visible library. */
+    function setTemplateLibraryGuids(guids: string[]): void {
+        persist({ ...state.value, templateLibraryGuids: guids });
+    }
+
     /** How an incident of this slug behaves (search tools, subject profile, ICS 207/209). */
     function typeDef(slug: string | null | undefined): IncidentTypeDef {
         return incidentTypeDef(slug, state.value.incidentTypes);
@@ -385,15 +444,19 @@ export function usePluginSettings() {
         incidentTypes,
         incidentTypesCustom,
         setIncidentTypes,
+        templateLibraryGuids: computed(() => state.value.templateLibraryGuids),
+        setTemplateLibraryGuids,
         typeDef,
         enumOptions,
         shared: computed(() => shared.value),
         sharedEditable: computed(() => sharedEditable.value),
         sharedFound: computed(() => sharedFound.value),
+        sharedAmbiguous: computed(() => sharedAmbiguous.value),
         sharedBusy: computed(() => sharedBusy.value),
         sharedError: computed(() => sharedError.value),
         settingsLocked,
         refreshShared,
         createShared,
+        createSharedForAgency,
     };
 }

@@ -94,8 +94,8 @@
                         v-if='libraryCanAdd'
                         class='btn btn-outline-secondary btn-sm'
                         :disabled='busy'
-                        title='Add this IAP as a template in the shared template library'
-                        @click='onSaveToLibrary'
+                        title='Add this IAP as a template in a shared template library'
+                        @click='onOpenSaveToLibrary'
                     >
                         Save to library
                     </button>
@@ -131,6 +131,55 @@
             </div>
 
             <div
+                v-if='saveToLibraryOpen'
+                class='border rounded p-2 mb-3 small'
+            >
+                <div class='fw-bold mb-1'>
+                    Save to a template library
+                </div>
+                <label class='form-label mb-1'>Library</label>
+                <select
+                    v-model='saveTargetGuid'
+                    class='form-select form-select-sm mb-2'
+                    aria-label='Template library to save to'
+                >
+                    <option
+                        v-for='l in editableLibraries'
+                        :key='l.library.guid'
+                        :value='l.library.guid'
+                    >
+                        {{ libraryLabel(l.library) }}
+                    </option>
+                </select>
+                <label class='form-label mb-1'>Template name</label>
+                <input
+                    v-model='saveTemplateName'
+                    type='text'
+                    class='form-control form-control-sm mb-2'
+                    aria-label='Template name'
+                >
+                <div
+                    v-if='saveTargetHasName'
+                    class='text-warning mb-2'
+                >
+                    That library already has a template of this name; saving replaces it.
+                </div>
+                <button
+                    class='btn btn-primary btn-sm me-2'
+                    :disabled='busy || !saveTargetGuid || !saveTemplateName.trim()'
+                    @click='onSaveToLibrary'
+                >
+                    {{ busy ? 'Saving…' : 'Save' }}
+                </button>
+                <button
+                    class='btn btn-link btn-sm'
+                    @click='saveToLibraryOpen = false'
+                >
+                    Cancel
+                </button>
+            </div>
+
+            <div
                 v-if='importOpen && !pendingTemplate'
                 class='border rounded p-2 mb-3 small'
             >
@@ -145,37 +194,57 @@
                 </button>
                 <div v-if='libraryLoading'>
                     <span class='spinner-border spinner-border-sm me-1' />
-                    Looking in the template library…
+                    Looking in the template libraries…
                 </div>
-                <template v-else-if='libraryInfo'>
-                    <div class='text-muted'>
-                        From the library ({{ libraryInfo.name }}):
-                    </div>
+                <template v-else-if='libraries.length'>
                     <div
-                        v-if='!libraryFiles.length'
-                        class='text-muted'
+                        v-for='l in libraries'
+                        :key='l.library.guid'
+                        class='mb-2'
                     >
-                        No templates in it yet.
-                    </div>
-                    <ul class='list-unstyled mb-1'>
-                        <li
-                            v-for='f in libraryFiles'
-                            :key='f.file'
+                        <div class='text-muted'>
+                            From {{ l.library.name }}:
+                        </div>
+                        <div
+                            v-if='!l.templates.length'
+                            class='text-muted'
                         >
-                            <button
-                                class='btn btn-link btn-sm p-0'
-                                @click='onPickLibraryTemplate(f)'
+                            No templates in it yet.
+                        </div>
+                        <ul class='list-unstyled mb-0'>
+                            <li
+                                v-for='f in l.templates'
+                                :key='f.file'
                             >
-                                {{ f.title }}
-                            </button>
-                        </li>
-                    </ul>
+                                <button
+                                    class='btn btn-link btn-sm p-0'
+                                    @click='onPickLibraryTemplate(f)'
+                                >
+                                    {{ f.title }}
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
                 </template>
                 <div
-                    v-else
+                    v-else-if='!libraryMissing.length'
                     class='text-muted'
                 >
                     No template library set up. Create one in Settings to share templates.
+                </div>
+                <div
+                    v-if='libraryErrors.length'
+                    class='text-warning'
+                >
+                    Could not read: {{ libraryErrors.join('; ') }}
+                </div>
+                <div
+                    v-if='libraryMissing.length'
+                    class='text-warning'
+                >
+                    {{ libraryMissing.length === 1 ? 'A library linked' : `${libraryMissing.length} libraries linked` }}
+                    to your agency {{ libraryMissing.length === 1 ? 'is' : 'are' }} missing or not on your
+                    channels ({{ libraryMissing.join(', ') }}). Check the channels in Settings.
                 </div>
                 <button
                     class='btn btn-link btn-sm'
@@ -1291,7 +1360,7 @@ import { dataSyncBtn } from '../../../lib/dataSyncStyle.ts';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { TablerBorder, TablerInlineAlert, TablerInput } from '@tak-ps/vue-tabler';
 import { useIncident } from '../../../composables/useIncident.ts';
-import { incidentTypeFor } from '../../../composables/usePluginSettings.ts';
+import { incidentTypeFor, linkedTemplateLibraryGuids } from '../../../composables/usePluginSettings.ts';
 import type { OpPeriodRegistryEntry } from '../../../domain/entities.ts';
 import {
     buildIapSections,
@@ -1305,11 +1374,14 @@ import { buildIapMaps } from '../../../lib/iapMaps.ts';
 import { applyTemplate, parseTemplate, templateFromPlan, type IapTemplate } from '../../../lib/iapTemplate.ts';
 import { localDateString } from '../../../lib/localTime.ts';
 import { loadOwnerToken } from '../../../lib/pluginSettings.ts';
-import { templateFileName, type LibraryDataSync, type LibraryTemplateFile } from '../../../lib/templateLibrary.ts';
 import {
-    canEditLibrary,
-    findTemplateLibrary,
-    listLibraryTemplates,
+    templateFileName,
+    type LibraryDataSync,
+    type LibraryListing,
+    type LibraryTemplateFile,
+} from '../../../lib/templateLibrary.ts';
+import {
+    loadTemplateLibraries,
     readLibraryTemplate,
     saveLibraryTemplate,
 } from '../../../lib/templateLibraryStore.ts';
@@ -1543,31 +1615,40 @@ async function onTemplateChosen(event: Event): Promise<void> {
 }
 
 const importOpen = ref(false);
-const libraryInfo = ref<LibraryDataSync | null>(null);
-const libraryFiles = ref<LibraryTemplateFile[]>([]);
+/** The agency's linked template libraries (else every one on the user's channels), newest first. */
+const libraries = ref<LibraryListing[]>([]);
+const libraryErrors = ref<string[]>([]);
+/** Linked libraries that are missing or not on the user's channels. */
+const libraryMissing = ref<string[]>([]);
 const libraryLoading = ref(false);
-const libraryCanAdd = ref(false);
+const editableLibraries = computed(() => libraries.value.filter((l) => l.editable));
+const libraryCanAdd = computed(() => editableLibraries.value.length > 0);
 
 async function loadLibrary(quiet = false): Promise<void> {
     libraryLoading.value = true;
     try {
-        libraryInfo.value = await findTemplateLibrary();
-        const token = libraryInfo.value ? loadOwnerToken(libraryInfo.value.guid) : undefined;
-        libraryFiles.value = libraryInfo.value ? await listLibraryTemplates(libraryInfo.value.guid, token) : [];
-        libraryCanAdd.value = libraryInfo.value ? await canEditLibrary(libraryInfo.value.guid, token) : false;
+        const loaded = await loadTemplateLibraries(linkedTemplateLibraryGuids());
+        libraries.value = loaded.listings;
+        libraryErrors.value = loaded.errors;
+        libraryMissing.value = loaded.missing;
     } catch (err) {
-        libraryInfo.value = null;
-        libraryFiles.value = [];
-        libraryCanAdd.value = false;
+        libraries.value = [];
+        libraryErrors.value = [];
+        libraryMissing.value = [];
         if (!quiet) error.value = err instanceof Error ? err.message : String(err);
     } finally {
         libraryLoading.value = false;
     }
 }
 
+function libraryLabel(library: LibraryDataSync): string {
+    return library.groups.length ? `${library.name} (${library.groups.join(', ')})` : library.name;
+}
+
 function onOpenImport(): void {
     error.value = ''; notice.value = '';
     pendingTemplate.value = null;
+    saveToLibraryOpen.value = false;
     importOpen.value = true;
     void loadLibrary();
 }
@@ -1581,21 +1662,41 @@ async function onPickLibraryTemplate(file: LibraryTemplateFile): Promise<void> {
     }
 }
 
+const saveToLibraryOpen = ref(false);
+const saveTargetGuid = ref('');
+const saveTemplateName = ref('');
+const saveTarget = computed(() => editableLibraries.value.find((l) => l.library.guid === saveTargetGuid.value) ?? null);
+const saveTargetHasName = computed(() => {
+    const file = templateFileName(saveTemplateName.value);
+    return !!saveTemplateName.value.trim() && !!saveTarget.value?.templates.some((t) => t.file === file);
+});
+
+function onOpenSaveToLibrary(): void {
+    error.value = ''; notice.value = '';
+    importOpen.value = false;
+    if (!editableLibraries.value.some((l) => l.library.guid === saveTargetGuid.value)) {
+        saveTargetGuid.value = editableLibraries.value[0]?.library.guid ?? '';
+    }
+    saveTemplateName.value = ctx.value.incidentName || '';
+    saveToLibraryOpen.value = true;
+}
+
 async function onSaveToLibrary(): Promise<void> {
-    if (!plan.value || !libraryInfo.value) return;
-    const name = window.prompt('Name for this template in the library', ctx.value.incidentName || '');
-    if (!name?.trim()) return;
+    const target = saveTarget.value;
+    const name = saveTemplateName.value.trim();
+    if (!plan.value || !target || !name) return;
     busy.value = true;
     error.value = ''; notice.value = '';
     try {
         const template = templateFromPlan(plan.value, name, localDateString());
         await saveLibraryTemplate(
-            libraryInfo.value.guid,
+            target.library.guid,
             name,
             JSON.stringify(template, null, 2),
-            loadOwnerToken(libraryInfo.value.guid),
+            loadOwnerToken(target.library.guid),
         );
-        notice.value = `Saved "${name.trim()}" to the template library.`;
+        notice.value = `Saved "${name}" to ${target.library.name}.`;
+        saveToLibraryOpen.value = false;
         void loadLibrary();
     } catch (err) {
         error.value = err instanceof Error ? err.message : String(err);

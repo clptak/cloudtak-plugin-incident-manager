@@ -27,7 +27,7 @@ horizontal **Main / Task / Dashboard** tabs.
   Assessment (Objectives/Strategies/Tactics), Incident POST (patrol report .md).
 - **Dashboard** — sortable combined log table for the active mission.
 - **Shared Settings** — one set of agency settings for the whole team, kept on a DataSync (see below).
-- CASIE / Task / Wrap Up — placeholders / report reuse, matching the source.
+- [CASIE](https://www.wcasie3.com/) / Task / Wrap Up — placeholders / report reuse, matching the source.
 
 ## Integration paths (all native, no core changes)
 
@@ -121,10 +121,29 @@ A DataSync named like *Example County SAR - Incident Manager Settings* is create
 
 - Each computer keeps a copy, so settings still work offline and catch up when the server can be reached again.
 - **Case File Folder** is not shared. It is about where files save on that computer.
-- Several agencies on one TAK Server: each creates its own on its own channels, and people only see the one on their channels. Someone who can see two picks one in the card.
+- Several agencies on one TAK Server: each creates its own on its own channels, and people only see the one on their channels. See [State or regional servers](#state-or-regional-servers-settings-per-agency) below.
 - To stop sharing, delete the DataSync in TAK. Everyone goes back to the settings saved in their own browser.
 - When shared, the settings win over `config.local.ts` (below). A setting the shared DataSync does not have still falls back to `config.local.ts`.
 - For troubleshooting: Incident Manager finds the DataSync by the keyword `im-settings`, not by its name, so renaming it is fine. On TAK Server 5.9+ each setting is stored as a Mission Property; older servers get an `incident-manager-settings.json` file on the DataSync.
+
+#### State or regional servers: settings per agency
+
+On a server shared by several agencies, an administrator can set up each agency's settings, so its members get them without typing anything:
+
+1. Open Settings. In the Shared Settings card, open **Set up settings for another agency**. You don't need Shared Settings of your own first.
+2. Enter the agency's name, tick **only that agency's management channel**, and click **Create agency settings**. You must be on that channel yourself. You become its owner; the settings in use on your computer do not change.
+3. Pick the new DataSync in the card's list to fill in that agency's settings, then pick your own again (or *This browser's own settings*).
+
+Each agency has one settings set, named *&lt;agency&gt; - Incident Manager Settings*. Entering an agency that already has settings shows an error; pick its DataSync in the list to change it instead.
+
+Which settings a person gets:
+
+- Settings they picked in the card's list always win on that computer.
+- Otherwise, if only one settings DataSync is on their channels, that one.
+- Otherwise, if one DataSync's channels all fall inside another's (an agency's channel inside a statewide one), the agency's wins.
+- Otherwise (for example someone on two agencies' channels), the card asks them to pick, and remembers the choice.
+
+Each agency can also have its own IAP template libraries. With the agency's settings in use, an owner ticks the libraries that belong to it in the **IAP Template Libraries** card. *Import template* and *Save to library* then use only those. With none ticked, everyone sees every library on their channels. A ticked library that was deleted, or isn't on someone's channels, is flagged in Settings and in *Import template*.
 
 ### Incident types
 
@@ -134,7 +153,7 @@ Each type has three switches for what an incident of that type gets:
 
 | Switch | What it turns on |
 |---|---|
-| **Search tools** | The search screens: Search Urgency, Search Scenarios, Lost Person Behavior, Motion Model Tools, Search Area, Segmentation, Initial Consensus, CASIE and Clues |
+| **Search tools** | The search screens: Search Urgency, Search Scenarios, Lost Person Behavior, Motion Model Tools, Search Area, Segmentation, Initial Consensus, [CASIE](https://www.wcasie3.com/) and Clues |
 | **Subject profile** | The Subject Profile field on Create Incident (DataSync) |
 | **ICS 207 / 209** | Adds the ICS 207 (organization chart) and ICS 209 (status summary) to the IAP |
 

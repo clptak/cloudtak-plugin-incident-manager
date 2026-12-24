@@ -19,6 +19,7 @@ import {
 } from './subjectProfiles.ts';
 import { normalizeBaseUrl } from './wisar.ts';
 import { normalizeIncidentTypes, type IncidentTypeDef } from './incidentTypes.ts';
+import { normalizeLibraryGuids } from './templateLibrary.ts';
 
 export const PLUGIN_SETTINGS_KEY = 'incident-manager:settings';
 
@@ -67,6 +68,8 @@ export interface PluginSettings {
     eventIcons: unknown;
     /** The agency's incident types (#53). Null = the built-in list. */
     incidentTypes: IncidentTypeDef[] | null;
+    /** Template library DataSyncs linked to the agency. Empty = every library on the user's channels. */
+    templateLibraryGuids: string[];
 }
 
 export function defaultPluginSettings(): PluginSettings {
@@ -85,6 +88,7 @@ export function defaultPluginSettings(): PluginSettings {
         cadUtcOffset: '',
         eventIcons: null,
         incidentTypes: null,
+        templateLibraryGuids: [],
     };
 }
 
@@ -417,6 +421,9 @@ export function applyDeploymentDefaults(
     if ('incidentTypes' in rec) {
         settings.incidentTypes = normalizeIncidentTypes(rec.incidentTypes);
     }
+    if (Array.isArray(rec.templateLibraryGuids)) {
+        settings.templateLibraryGuids = normalizeLibraryGuids(rec.templateLibraryGuids);
+    }
 
     return settings;
 }
@@ -441,6 +448,7 @@ export function settingsForStorage(
         cadUtcOffset: parseCadUtcOffset(settings.cadUtcOffset),
         eventIcons: parseEventIcons(settings.eventIcons),
         incidentTypes: normalizeIncidentTypes(settings.incidentTypes),
+        templateLibraryGuids: normalizeLibraryGuids(settings.templateLibraryGuids),
     };
 
     for (const key of SHARED_STRING_KEYS) {
@@ -535,6 +543,7 @@ export function parseStoredPluginSettings(raw: unknown): PluginSettings {
     if (typeof rec.cadUtcOffset === 'string') defaults.cadUtcOffset = parseCadUtcOffset(rec.cadUtcOffset);
     if ('eventIcons' in rec) defaults.eventIcons = parseEventIcons(rec.eventIcons);
     if ('incidentTypes' in rec) defaults.incidentTypes = normalizeIncidentTypes(rec.incidentTypes);
+    if (Array.isArray(rec.templateLibraryGuids)) defaults.templateLibraryGuids = normalizeLibraryGuids(rec.templateLibraryGuids);
 
     return defaults;
 }
@@ -638,6 +647,34 @@ export function saveOwnerToken(guid: string, token: string | undefined): void {
     if (!storage || !token) return;
     try {
         storage.setItem(SHARED_SETTINGS_OWNERS_KEY, JSON.stringify({ ...readOwnerTokens(), [guid]: token }));
+    } catch {
+        // quota / private mode
+    }
+}
+
+/**
+ * The settings DataSync the user picked by hand in the Settings pane (#86).
+ * Kept apart from the shared-settings copy, which also holds automatic
+ * choices: only a hand pick should override the channel-based choice.
+ */
+export const SHARED_SETTINGS_PICK_KEY = 'incident-manager:shared-settings-pick';
+
+export function loadPickedSettingsGuid(): string | undefined {
+    const storage = readStorage();
+    if (!storage) return undefined;
+    try {
+        return storage.getItem(SHARED_SETTINGS_PICK_KEY) || undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+export function savePickedSettingsGuid(guid: string | undefined): void {
+    const storage = readStorage();
+    if (!storage) return;
+    try {
+        if (guid) storage.setItem(SHARED_SETTINGS_PICK_KEY, guid);
+        else storage.removeItem(SHARED_SETTINGS_PICK_KEY);
     } catch {
         // quota / private mode
     }

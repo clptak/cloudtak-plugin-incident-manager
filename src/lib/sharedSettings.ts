@@ -18,6 +18,7 @@ import {
 import { normalizeIncidentTypes } from './incidentTypes.ts';
 import { normalizePersonnel } from './personnel.ts';
 import { normalizeSubjectProfiles } from './subjectProfiles.ts';
+import { normalizeLibraryGuids } from './templateLibrary.ts';
 
 export const SHARED_SETTINGS_KEYWORD = 'im-settings';
 export const SHARED_SETTINGS_PREFIX = 'im.settings.';
@@ -41,6 +42,7 @@ export const SHARED_SETTING_FIELDS = [
     'cadUtcOffset',
     'eventIcons',
     'incidentTypes',
+    'templateLibraryGuids',
 ] as const satisfies readonly (keyof PluginSettings)[];
 
 type SharedField = typeof SHARED_SETTING_FIELDS[number];
@@ -62,6 +64,7 @@ export function sharedRecordFromSettings(settings: PluginSettings): Record<Share
         cadUtcOffset: parseCadUtcOffset(settings.cadUtcOffset),
         eventIcons: parseEventIcons(settings.eventIcons),
         incidentTypes: normalizeIncidentTypes(settings.incidentTypes),
+        templateLibraryGuids: normalizeLibraryGuids(settings.templateLibraryGuids),
     };
 }
 
@@ -155,13 +158,59 @@ export function settingsDataSyncs(missions: unknown): SettingsDataSync[] {
     return found.sort((a, b) => (a.createTime < b.createTime ? 1 : a.createTime > b.createTime ? -1 : 0));
 }
 
-/** The one this browser picked before, else the newest. Null when there are none. */
-export function chooseSettingsDataSync(found: SettingsDataSync[], rememberedGuid?: string): SettingsDataSync | null {
-    return found.find((d) => d.guid === rememberedGuid) ?? found[0] ?? null;
+/** Which settings DataSync to use, and whether the user should be asked (#86). */
+export interface SettingsChoice {
+    chosen: SettingsDataSync | null;
+    /** Several agencies' settings fit equally well: the user should pick one. */
+    ambiguous: boolean;
+}
+
+/** a's channels all belong to b, and b has more: a is the narrower (e.g. an agency inside a state). */
+function narrower(a: SettingsDataSync, b: SettingsDataSync): boolean {
+    return a.groups.length > 0
+        && a.groups.every((g) => b.groups.includes(g))
+        && b.groups.some((g) => !a.groups.includes(g));
+}
+
+/**
+ * Saved as the hand pick when an administrator without shared settings sets
+ * up another agency's: this browser keeps its own settings rather than
+ * switching to the new DataSync it can now see.
+ */
+export const LOCAL_SETTINGS_PICK = 'local';
+
+/**
+ * The DataSync picked by hand in the Settings pane, if still visible (or
+ * none, when this browser's own settings were kept). Else the only one;
+ * else the narrowest, where one's channels all fall inside another's. When
+ * several remain, the one in use now (else the newest) is used for the
+ * moment and the choice is ambiguous. Channel count alone says nothing about
+ * how many people are on them, so it is never compared.
+ */
+export function chooseSettingsDataSync(
+    found: SettingsDataSync[],
+    pickedGuid?: string,
+    currentGuid?: string,
+): SettingsChoice {
+    if (pickedGuid === LOCAL_SETTINGS_PICK) return { chosen: null, ambiguous: false };
+    const picked = found.find((d) => d.guid === pickedGuid);
+    if (picked) return { chosen: picked, ambiguous: false };
+    const candidates = found.filter((d) => !found.some((o) => o !== d && narrower(o, d)));
+    if (candidates.length <= 1) return { chosen: candidates[0] ?? null, ambiguous: false };
+    const chosen = candidates.find((d) => d.guid === currentGuid) ?? candidates[0];
+    return { chosen, ambiguous: true };
 }
 
 /** The DataSync name for an agency's shared settings. */
 export function settingsDataSyncName(agency: string): string {
     const name = agency.trim();
     return name ? `${name} - Incident Manager Settings` : 'Incident Manager Settings';
+}
+
+/** Each agency has one settings DataSync, named after it; this explains a second one being refused. */
+export function duplicateAgencyMessage(agency: string): string {
+    const name = agency.trim();
+    const who = name ? `"${name}"` : 'an unnamed agency';
+    return `Settings for ${who} already exist (${settingsDataSyncName(name)}). Each agency has one settings set: `
+        + 'pick it in the list to edit it, or enter a different agency name.';
 }
