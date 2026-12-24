@@ -15,7 +15,9 @@ import { server } from '../host/std.ts';
 import ProfileConfig from '../host/profile.ts';
 import type { ActiveMission } from '../composables/useIncident.ts';
 import {
+    entryForAnotherAuthor,
     logTimelineEntry,
+    TIMELINE_AUTHOR_CONFLICT,
     pickTimelineEvent,
     resourceTimelineEntry,
     supportsTimeline,
@@ -42,7 +44,7 @@ interface IncidentTargets {
 }
 
 let supported: Promise<boolean> | null = null;
-let author: Promise<string> | null = null;
+let author: Promise<{ callsign: string; username: string }> | null = null;
 const targets = new Map<string, Promise<IncidentTargets>>();
 
 function warn(what: string, err: unknown): void {
@@ -64,17 +66,29 @@ function timelineSupported(): Promise<boolean> {
     return supported;
 }
 
-/** The user's TAK callsign; empty lets CloudTAK record the username. */
-function timelineAuthor(): Promise<string> {
+/**
+ * The user's TAK callsign (empty lets CloudTAK record the username) and
+ * CloudTAK username (keys their edits of others' logs).
+ */
+function timelineAuthor(): Promise<{ callsign: string; username: string }> {
     if (!author) {
         author = ProfileConfig.fetch()
-            .then((p) => (p as { tak_callsign?: string }).tak_callsign?.trim() ?? '')
+            .then((p) => {
+                const profile = p as { tak_callsign?: string; username?: string };
+                return { callsign: profile.tak_callsign?.trim() ?? '', username: profile.username?.trim() ?? '' };
+            })
             .catch(() => {
                 author = null;
-                return '';
+                return { callsign: '', username: '' };
             });
     }
     return author;
+}
+
+class TimelineWriteError extends Error {
+    constructor(message: string, readonly status: number) {
+        super(message);
+    }
 }
 
 function incidentKey(mission: ActiveMission): string {
@@ -127,7 +141,7 @@ async function upsert(eventId: string, entries: TimelineEntry[]): Promise<void> 
         params: { path: { ':entity': eventId } },
         body: { entries } as never,
     });
-    if (res.error) throw new Error(res.error.message ?? 'request failed');
+    if (res.error) throw new TimelineWriteError(res.error.message ?? 'request failed', res.response?.status ?? 0);
 }
 
 /**
@@ -146,9 +160,18 @@ async function write(
         const t = await incidentTargets(mission);
         const eventId = pickTimelineEvent({ mgmtEventId: t.mgmtEventId, ops: t.ops, ...where });
         if (!eventId) return false;
-        const entry = build(await timelineAuthor(), t);
+        const me = await timelineAuthor();
+        const entry = build(me.callsign, t);
         if (!entry) return false;
-        await upsert(eventId, [entry]);
+        try {
+            await upsert(eventId, [entry]);
+        } catch (err) {
+            if (!(err instanceof TimelineWriteError) || err.status !== TIMELINE_AUTHOR_CONFLICT) throw err;
+            // Another user wrote this row (CloudTAK 14.21.3+).
+            const own = entryForAnotherAuthor(entry, me.username);
+            if (!own) return true;
+            await upsert(eventId, [own]);
+        }
         return true;
     } catch (err) {
         warn(what, err);
@@ -213,7 +236,8 @@ export interface TimelineLogInput {
 
 /**
  * A narrative DataSync log written on `syncGuid`. Call after create and after
- * update: the entry is keyed by log id, so an update rewrites the same row.
+ * update: the entry is keyed by log id, so an update rewrites the same row
+ * (or, on CloudTAK 14.21.3+ when someone else wrote it, the editor's own row).
  */
 export function timelineLog(
     mission: ActiveMission | null | undefined,
